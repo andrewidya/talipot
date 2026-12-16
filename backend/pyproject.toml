@@ -1,0 +1,63 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "email-validator>=2.4.0",
+    "fastapi>=0.168.0",
+    "fastembed>=0.9.1",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.1.10",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "datamodel-code-generator>=0.111.0",
+    "httpx2>=2.18.1",
+    "httpx>=0.29.0",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pyyaml>=6.0.4",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+extend-exclude = [
+    "app/schemas/generated",
+    "alembic/versions",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "RUF", # ruff-specific rules
+]
+extend-ignore = [
+    "B008", # FastAPI dependency/query declarations use call expressions by design.
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

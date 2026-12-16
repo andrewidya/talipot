@@ -1,0 +1,256 @@
+# RAG Brain MVP Roadmap
+
+This roadmap is the proposed implementation sequence after Phase 1. The repository
+does not currently define an official numbered Phase 2; this document turns the
+product, architecture, security, and testing requirements into an executable plan.
+
+## Current State
+
+Phase 1, `phase-1-foundation-auth`, is complete:
+
+- OpenAPI contract and generated backend/frontend clients.
+- Workspace, memberships, invitations, roles, ACL labels, and audit events.
+- Server-side sessions, CSRF protection, login rate limiting, and bootstrap.
+- Frontend shell, login, invitation acceptance, members, dashboard, and design preview.
+- PostgreSQL + pgvector development database and migration baseline.
+
+Primary references: `openspec/changes/archive/2026-12-16-phase-1-foundation-auth/`,
+`docs/product.md`, `docs/architecture.md`, `docs/security.md`, and
+`docs/rbac-matrix.md`.
+
+A clean baseline commit exists on `master` and `develop`. Active feature work
+starts from `develop` in a dedicated sibling worktree.
+
+## Gate 1: Policy and Baseline
+
+Status: Complete. This gate was completed before content ingestion.
+
+Gate 1 decisions are accepted and recorded in
+`docs/adr/0001-gate-1-content-foundation-policy.md`.
+
+- [x] Archive Phase 1 and create a clean Git baseline commit.
+- [x] Choose and record the embedding model, dimension, version, and `passage:` / `query:` prefix rules.
+- [x] Freeze the canonical ACL vocabulary: `acl_roles`, `allowed_roles`, and `acl_labels`.
+- [x] Confirm that owners and admins do not bypass ACL filtering for document content.
+- [x] Freeze the ingestion state machine: `queued`, `processing`, `ready`, and `failed`.
+- [x] Define idempotency storage, replay behavior, payload mismatch behavior, and TTL.
+- [x] Resolve single-workspace versus multi-tenant workspace switching.
+- [x] Define development and production storage backends.
+- [x] Record decisions as an ADR.
+
+## Phase 2: Content Foundation
+
+Suggested OpenSpec change: `phase-2-content-foundation`.
+
+### Backend
+
+- Add `collections`, `documents`, `ingestion_jobs`, and `idempotency_keys` models.
+- Add collection CRUD and chunking configuration.
+- Add multipart document upload and metadata endpoints.
+- Add MIME sniffing, extension allowlist, 25 MB limit, and filename safety.
+- Compute SHA-256 server-side and deduplicate by tenant, collection, and content hash.
+- Add local filesystem storage abstraction with an S3-compatible production adapter boundary.
+- Validate tenant, collection, principal role, and ACL labels before accepting uploads.
+- Return `202` with document status `queued` for new ingestion jobs.
+- Update `contracts/openapi.yaml`, migrations, generated clients, and audit events.
+
+### Frontend
+
+- Add Collections page and collection configuration form.
+- Add Documents table and upload dialog.
+- Add metadata detail view.
+- Cover loading, empty, duplicate, error, forbidden, and upload-progress states.
+
+### Exit Criteria
+
+- Duplicate uploads do not create a second document or job.
+- Document and job creation are atomic.
+- Cross-tenant document access returns `404`.
+- Raw files are inaccessible without authorization.
+- Upload safety, idempotency, ACL, and tenant-isolation tests pass.
+
+References: `docs/api-conventions.md` Uploads and Idempotency sections;
+`docs/architecture.md` Data Model and Ingestion Pipeline sections.
+
+## Phase 3: Ingestion Pipeline
+
+Suggested OpenSpec change: `phase-3-ingestion-pipeline`.
+
+### Backend
+
+- Add a PostgreSQL worker queue using `SKIP LOCKED`.
+- Implement job claiming, stale-job reclaim, retry, backoff, and max attempts.
+- Add parser adapters for PDF, DOCX, Markdown, HTML, and plain text.
+- Normalize text and preserve page metadata where available.
+- Implement token-aware recursive chunking with collection-level size and overlap.
+- Add parser version and page range metadata to chunks.
+- Load FastEmbed models once per worker process.
+- Add embedding batches and the fixed-dimension vector migration.
+- Add the `chunks` table, vector column, and required indexes.
+- Implement `queued -> processing -> ready/failed` transitions.
+- Implement manual retry and reindex transitions.
+
+### Frontend
+
+- Show document processing status and failure details.
+- Add retry and reindex actions.
+- Add chunk inspector with metadata, page range, token count, and ACL labels.
+
+### Exit Criteria
+
+- A document never becomes `ready` with partial chunks.
+- Two workers cannot claim the same job.
+- Parse and embedding failures follow the retry policy.
+- Chunk writes are atomic per attempt.
+- Every supported format has a happy-path and failure test.
+- Stale jobs can be reclaimed safely.
+
+References: `docs/architecture.md` Ingestion Pipeline section and
+`docs/testing-strategy.md` Ingestion and Worker Tests section.
+
+## Phase 4: Retrieval Core
+
+Suggested OpenSpec change: `phase-4-retrieval-core`.
+
+### Backend
+
+- Add query embedding using the selected `query:` prefix.
+- Add pgvector cosine search and PostgreSQL keyword search.
+- Apply tenant, ACL overlap, and `status = 'ready'` predicates in SQL before ranking.
+- Add vector and keyword candidate pools.
+- Fuse candidates with Reciprocal Rank Fusion.
+- Add optional cross-encoder reranking.
+- Add collection filtering and bounded `top_k`.
+- Return document title, chunk index, page range, final score, component scores, and citation.
+- Add REST search endpoint and shared retrieval service.
+- Add HNSW, GIN, and ACL indexes.
+- Use shared authorization policy helpers for all retrieval paths.
+
+### Frontend
+
+- Add Retrieval Playground.
+- Add query input, collection filter, top-k control, and rerank toggle.
+- Add result cards with scores, citations, page ranges, and ACL context.
+- Cover empty, no-match, error, forbidden, and slow/loading states.
+
+### Exit Criteria
+
+- No ACL or tenant data leakage is possible.
+- Owners/admins without the required ACL label cannot retrieve content.
+- Metadata visibility never grants chunk-content access.
+- Every citation resolves to an existing chunk.
+- Precision@5 is at least `0.80` on the curated golden-query set.
+- Search p95 is at most 800 ms without rerank and 1.5 s with rerank at 10k chunks per tenant.
+
+References: `docs/api-conventions.md` Search Contract section;
+`docs/architecture.md` Retrieval Pipeline section;
+`docs/testing-strategy.md` Retrieval Tests section.
+
+## Phase 5: API Keys and MCP
+
+Suggested OpenSpec change: `phase-5-api-keys-mcp`.
+
+### Backend
+
+- Add tenant-bound `api_keys` with prefix, hashed secret, scopes, expiry, and revocation.
+- Show the secret only once at creation.
+- Add `read` and `ingest` scopes.
+- Add bearer authentication that resolves the same principal shape used by sessions.
+- Add per-key and per-tenant rate limiting.
+- Add streamable HTTP MCP at `/mcp`.
+- Add the MCP tools:
+  - `search_knowledge` with `read` scope.
+  - `get_document` with `read` scope.
+  - `list_collections` with `read` scope.
+  - `ingest_text` with `ingest` scope.
+- Add the stdio wrapper that proxies to HTTP and never connects to the database.
+- Audit key lifecycle and MCP calls.
+
+### Frontend
+
+- Add API Keys page with one-time secret reveal and revoke flow.
+- Add MCP Connections page with configuration and connection guidance.
+- Add secret copy, expiry, revoked, and error states.
+
+### Exit Criteria
+
+- REST and MCP use the same authorization and retrieval services.
+- MCP exposes no administrative tools.
+- Read tools do not accept tenant or ACL parameters.
+- Revoked and expired keys are rejected immediately.
+- MCP tool errors include stable error codes and request IDs.
+- First successful MCP search is achievable in under 10 minutes.
+
+References: `docs/architecture.md` MCP Integration section and
+`docs/security.md` MCP Security section.
+
+## Phase 6: Admin Console and Observability
+
+Suggested OpenSpec change: `phase-6-admin-console`.
+
+- Add dashboard ingestion, document, query, and worker metrics.
+- Complete Documents, Collections, Playground, API Keys, and MCP pages.
+- Add Audit Log UI with tenant-scoped filters and pagination.
+- Add Settings page for workspace and operational configuration.
+- Add content mutation, key lifecycle, ingestion, and MCP audit events.
+- Add worker lag, ingestion failure, and retry visibility.
+- Ensure every page implements loading, empty, error, forbidden, not-found, and mutation states.
+- Complete keyboard, screen-reader, light-theme, and dark-theme checks.
+
+The MVP admin console includes Login, Accept Invite, Dashboard, Documents,
+Playground, Collections, API Keys, MCP Connections, Members, Audit, and Settings.
+
+Reference: `docs/product.md` MVP Scope and `docs/state-matrix.md`.
+
+## Phase 7: MVP Hardening and Release
+
+Suggested OpenSpec change: `phase-7-mvp-hardening`.
+
+- Add end-to-end coverage for bootstrap, invitation, collection, upload, ingestion, search, API key, and MCP flows.
+- Run two-tenant security tests across every tenant-owned resource.
+- Load-test 5 tenants, 1,000 documents, and 10,000 chunks.
+- Run `EXPLAIN ANALYZE` for vector, keyword, and selective ACL queries.
+- Verify migration upgrade from empty database, `alembic check`, index definitions, and disposable downgrade.
+- Add failure injection for database, model, storage, parser, worker, key revocation, and audit failures.
+- Add dependency, secret, container, and security scans.
+- Verify TLS, HSTS, CSP, `nosniff`, encrypted storage, backups, and retention.
+- Add CI gates for contract generation, lint, tests, frontend build, migrations, and security scans.
+- Enforce coverage targets: backend `>=85%`, authz/ingestion/retrieval `>=90%`, frontend `>=75%`.
+
+References: `docs/testing-strategy.md` Performance, Migration, Failure Injection,
+CI, and Coverage sections.
+
+## MVP Definition of Done
+
+The first MVP is complete when:
+
+- A user can bootstrap a workspace and invite members.
+- An editor can create a collection and upload a supported document.
+- The worker processes the document into searchable chunks.
+- Duplicate uploads are idempotent.
+- Failed documents can be retried and reindexed.
+- Hybrid search returns scores and valid citations.
+- Tenant and ACL filtering occur in SQL before ranking.
+- API keys can execute permitted REST and MCP read/ingest operations.
+- Admin actions, authorization denials, ingestion, and MCP calls are audited.
+- Contract, migration, lint, test, build, security, and performance gates pass.
+- No confirmed cross-tenant exposure exists.
+
+## Explicitly Out of Scope
+
+- Chat, answer generation, and LLM orchestration.
+- SSO/SAML and external identity providers.
+- Billing and subscriptions.
+- Email delivery.
+- Semantic chunking and custom parsers.
+- Webhooks, public sharing, annotations, and feedback loops.
+- Evaluation dashboard.
+- Per-collection embedding models.
+- Mobile clients.
+
+## Immediate Next Step
+
+1. Create branch `feature/content-foundation` from `develop` with worktree
+   `../rag_brain-wt/content-foundation`.
+2. Create the `phase-2-content-foundation` OpenSpec proposal in that worktree.
+3. Complete its contract, design, specs, and tasks before implementation.

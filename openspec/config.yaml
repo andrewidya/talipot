@@ -1,0 +1,97 @@
+schema: spec-driven
+
+context: |
+  Contract-first: every API change starts in contracts/openapi.yaml, then run
+  `make generate`. Never hand-edit generated files
+  (backend/app/schemas/generated/models.py, frontend/src/api/generated/index.ts).
+
+
+  Backend: Strictly follow `backend/AGENTS.md` (timestamped Alembic migrations,
+  SQLAlchemy 2.0 `Mapped`, singleton `fastembed` in lifespan, and SQL-level RBAC pre-filtering)
+  Python >=3.14 via uv, with layers under backend/app (api/v1, core, models,
+  schemas/generated, services, workers). Frontend: follow frontend/AGENTS.md as the
+  authoritative frontend constitution (React 19, shadcn/ui base-nova via
+  @base-ui/react, Geist, generated TanStack Query hooks from @/api/generated).
+
+  Git workflow: master is the primary branch and develop is the integration branch
+  for active feature development. Create feature/<slug> branches from develop.
+  Feature work MUST use a dedicated worktree at ../rag_brain-wt/<slug>, relative
+  to the primary repository root. Keep all OpenSpec artifacts and implementation
+  changes for a feature in the same feature worktree and branch. The integration
+  flow is feature/* -> develop -> master.
+
+  Alembic is scaffolded but unwired: before any autogenerate task, wire the DB URL in
+  alembic.ini/env.py and target_metadata; otherwise the migration is invalid.
+
+  Security and review policy: treat authentication, authorization, tenant isolation,
+  secrets, user-controlled content, uploads, public endpoints, and migrations as
+  security-sensitive. Enforce tenant/RBAC checks at the database boundary, fail closed
+  in production, redact secrets from logs and client storage, bound expensive inputs,
+  and add security tests for affected behavior. Code reviews list findings first,
+  ordered by severity, with file/line reference, impact, remediation, and verification
+  evidence. Do not report style preferences as findings unless enforced by repository
+  rules or tooling.
+
+  Write all artifacts in English.
+
+rules:
+  proposal:
+    - 'Always include explicit "In Scope" and "Out of Scope" sections.'
+    - 'State which change types apply: Added, Modified, Removed (or a mix).'
+    - 'List every file expected to be touched, grouped by contract, database/migration,
+      backend, frontend, tests.'
+    - 'Keep Out of Scope items concrete enough to detect scope creep.'
+    - 'Create proposals for new features in the dedicated feature worktree, not in the primary worktree.'
+  design:
+    - 'Document SQL/schema impact: tables, columns, constraints, and any pgvector index
+      change (index type, operator class, distance operator, expected query); otherwise
+      state "No DB/pgvector impact".'
+    - 'Include an RBAC/security check when the change touches auth, roles, permissions,
+      tenant isolation, or exposed endpoints: who may read/write and what is denied.
+      Otherwise state "No security impact".'
+    - 'When the change touches frontend, follow frontend/AGENTS.md and specify the feature
+      folder (src/features/<name>/), shadcn/ui primitives, generated hooks/types from
+      @/api/generated, and Loading/Empty/Error handling.'
+    - 'For each data or access decision, name the verification method (test, migration
+      round-trip, EXPLAIN/query plan).'
+    - 'For security-sensitive changes, document assets, trust boundaries, authorization
+      decisions, tenant/RBAC enforcement, input/resource limits, secret handling, failure
+      behavior, and the denied cases.'
+    - 'State the code-quality risks and compatibility impact, including contract parity,
+      transaction behavior, pagination, error handling, and observability when relevant.'
+  tasks:
+    - 'Each task is atomic: exactly one unit of work with its own verification step and
+      the exact command or evidence it produces.'
+    - 'Tests are created in the same task as the behavior they cover; never defer tests
+      to a later group.'
+    - 'Every implementation group (Contract, Database/Alembic, Backend, Frontend) includes
+      at least one test-creation task. The final Verification group adds no new tests but
+      runs the full suite.'
+    - 'Order groups as: (1) Contract, (2) Database/Alembic, (3) Backend, (4) Frontend,
+      (5) Verification. Omit a group only when it has no real work.'
+    - 'Contract group ends with `make generate`; final Verification group runs `make lint`
+      and `make test` and records the results.'
+    - 'Frontend tasks consume generated hooks/types only (no manual fetch/axios or
+      duplicated API types), cover Loading/Empty/Error states, and close with
+      `cd frontend && npm run build`.'
+    - 'Security-sensitive behavior MUST include its security tests in the same task as
+      the behavior; cover authentication, authorization failure, cross-tenant isolation,
+      input limits, secret redaction, and failure paths when applicable.'
+    - 'The final Verification group MUST run contract generation, backend/frontend lint,
+      backend/frontend tests, frontend build, migration checks, dependency scanning, and
+      secret scanning, and record the evidence.'
+
+operations:
+  apply:
+    guidance:
+      - 'Implement changes only from a dedicated feature worktree at ../rag_brain-wt/<slug>, relative to the primary repository root.'
+      - 'Use a feature/<slug> branch created from develop.'
+      - 'Do not implement changes directly on master or develop.'
+      - 'Keep OpenSpec artifacts and implementation changes for one feature in the same worktree and branch.'
+      - 'Before completion, apply the repository code review checklist and verify every
+        security-sensitive behavior with tests or explicit command evidence.'
+  archive:
+    guidance:
+      - 'Archive an active feature change from its dedicated feature worktree and branch before integration.'
+      - 'Verify that the change is complete and all required verification commands pass before archiving.'
+      - 'Do not archive or modify an unrelated active change.'

@@ -1,0 +1,216 @@
+# Spec Delta
+
+## Purpose
+
+Defines the workspace, membership, role, ACL label, invite, and tenant-isolation
+behavior that controls who may administer a deployment and what access a member
+receives.
+
+## ADDED Requirements
+
+### Requirement: Single workspace bootstrap
+
+The system SHALL support exactly one workspace per deployment, created by an operator
+bootstrap. The bootstrap MUST create the initial owner, the default `public` ACL label,
+and any labels supplied by the operator.
+
+#### Scenario: First bootstrap
+
+- **WHEN** an operator runs the bootstrap with an owner email, password, and workspace
+  name
+- **THEN** the system creates one workspace, one owner, and the initial ACL labels
+
+#### Scenario: Repeated bootstrap
+
+- **WHEN** an operator runs bootstrap after a workspace already exists
+- **THEN** the system does not create a second workspace and reports that bootstrap is
+  already complete
+
+### Requirement: Workspace summary visibility
+
+Every authenticated member SHALL read the current workspace summary. The summary MUST
+NOT expose credentials, sessions, invite tokens, or other tenants.
+
+#### Scenario: Viewer reads workspace
+
+- **WHEN** a viewer requests the current workspace summary
+- **THEN** the system returns the workspace name and member-safe metadata
+
+#### Scenario: Anonymous read
+
+- **WHEN** an unauthenticated request asks for the workspace summary
+- **THEN** the system returns `401`
+
+### Requirement: Member administration authority
+
+Only `owner` and `admin` SHALL list members, create or revoke invites, and change or
+remove memberships. `editor` and `viewer` MUST be denied.
+
+#### Scenario: Admin lists members
+
+- **WHEN** an admin requests the member list
+- **THEN** the system returns the workspace members
+
+#### Scenario: Editor lists members
+
+- **WHEN** an editor requests the member list
+- **THEN** the system returns `403` and no member data
+
+### Requirement: Role hierarchy and escalation guard
+
+Roles SHALL be ordered `owner` > `admin` > `editor` > `viewer`. A principal MUST NOT
+grant a role equal to or higher than its own, and MUST NOT grant `owner` through
+invitation or role update.
+
+#### Scenario: Admin invites editor
+
+- **WHEN** an admin creates an invitation for the `editor` role
+- **THEN** the system allows the invitation
+
+#### Scenario: Admin invites admin
+
+- **WHEN** an admin attempts to create an invitation for the `admin` role
+- **THEN** the system returns `403` and creates no invitation
+
+#### Scenario: Owner grants owner
+
+- **WHEN** an owner attempts to change a member's role to `owner`
+- **THEN** the system rejects the role assignment and leaves the role unchanged
+
+### Requirement: Admin cannot manage owners
+
+An admin MUST NOT change, remove, or revoke access for an owner. Only an owner MAY act
+on another owner.
+
+#### Scenario: Admin removes owner
+
+- **WHEN** an admin attempts to remove an owner
+- **THEN** the system returns `403` and the owner remains
+
+### Requirement: Invitation creation constraints
+
+An owner or admin SHALL create an invitation bound to the invited email, workspace,
+role, ACL labels, and expiry. The invitation MUST carry at least one ACL label, MUST
+NOT target an existing member, and MUST return its link only once.
+
+#### Scenario: Valid invitation
+
+- **WHEN** an owner creates an invitation for a new email with a role and ACL labels
+- **THEN** the system stores a hashed token with an expiry and returns the one-time
+  invitation link
+
+#### Scenario: Existing member invited
+
+- **WHEN** a member manager invites an email that already belongs to the workspace
+- **THEN** the system rejects the invitation and creates no new invite
+
+#### Scenario: Missing ACL labels
+
+- **WHEN** a member manager creates an invitation without ACL labels
+- **THEN** the system rejects the invitation with a validation error
+
+#### Scenario: Email mismatch
+
+- **WHEN** an invitee submits an email different from the invited email
+- **THEN** the system rejects the acceptance and creates no membership or session
+
+### Requirement: Invitation revocation
+
+An owner or admin SHALL revoke an unaccepted invitation. After revocation, the token
+MUST NOT create a membership or session.
+
+#### Scenario: Revoked invite is rejected
+
+- **WHEN** an invitee submits a token that an authorized member revoked
+- **THEN** the system rejects the request and creates no membership or session
+
+#### Scenario: Admin revokes a role it cannot grant
+
+- **WHEN** an admin attempts to revoke an invitation for a role it cannot grant
+- **THEN** the system returns `403` and the invitation remains usable
+
+### Requirement: Member role and ACL updates
+
+An authorized owner or admin SHALL change a member's role or ACL labels. The change
+MUST take effect immediately and MUST revoke the affected member's active sessions.
+
+#### Scenario: Role change takes effect
+
+- **WHEN** an owner changes a member from editor to viewer
+- **THEN** the member's existing sessions are revoked and later requests use the viewer
+  role
+
+#### Scenario: ACL labels change
+
+- **WHEN** an authorized member manager changes a member's ACL labels
+- **THEN** subsequent authorized requests use the new labels and the member's prior
+  sessions are revoked
+
+### Requirement: Member removal
+
+An authorized owner or admin SHALL remove a non-owner member, and an owner SHALL
+remove another owner when more than one owner exists. Removal MUST revoke the removed
+member's sessions immediately.
+
+#### Scenario: Admin removes editor
+
+- **WHEN** an admin removes an editor
+- **THEN** the membership is deleted, the editor's sessions are revoked, and the
+  editor can no longer authenticate
+
+#### Scenario: Last owner removal
+
+- **WHEN** any principal attempts to remove the only owner
+- **THEN** the system rejects the removal and the workspace keeps one owner
+
+### Requirement: Last owner protection
+
+The system MUST reject any role change or removal that would leave the workspace
+without an owner.
+
+#### Scenario: Last owner demoted
+
+- **WHEN** the only owner attempts to change their own role to admin
+- **THEN** the system rejects the change and the owner role remains
+
+### Requirement: ACL label registry
+
+The system SHALL maintain a tenant-global ACL label registry. Every member MAY list
+labels, and only `owner` or `admin` MAY create labels. Labels MUST be non-empty,
+normalized, and unique within the workspace.
+
+#### Scenario: Create label
+
+- **WHEN** an admin creates a new ACL label
+- **THEN** the system stores the normalized label and returns it for member assignment
+
+#### Scenario: Duplicate label
+
+- **WHEN** an admin creates a label that already exists in the workspace
+- **THEN** the system rejects the duplicate and keeps the existing label
+
+#### Scenario: Viewer lists labels
+
+- **WHEN** a viewer requests the ACL label list
+- **THEN** the system returns the workspace labels
+
+#### Scenario: Editor creates label
+
+- **WHEN** an editor attempts to create an ACL label
+- **THEN** the system returns `403` and creates no label
+
+### Requirement: Tenant isolation
+
+Every workspace read and write MUST use the tenant derived from the authenticated
+principal. A resource identifier from another tenant MUST return the same `404` as a
+missing resource.
+
+#### Scenario: Cross-tenant member read
+
+- **WHEN** a member requests a member identifier from another workspace
+- **THEN** the system returns `404` and no member data
+
+#### Scenario: Client-supplied tenant ignored
+
+- **WHEN** a request supplies a tenant identifier different from the session's tenant
+- **THEN** the system ignores the supplied value and operates only on the session tenant

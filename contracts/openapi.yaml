@@ -1,0 +1,890 @@
+openapi: 3.1.0
+info:
+  title: RAG Brain API
+  version: 0.1.0
+  description: Contract-first REST API for the RAG Brain administration console.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development
+tags:
+  - name: health
+    description: Liveness and readiness checks.
+  - name: auth
+    description: Console session authentication.
+  - name: invitations
+    description: One-time workspace invitations.
+  - name: workspace
+    description: Current workspace information.
+  - name: members
+    description: Workspace membership administration.
+  - name: acl-labels
+    description: Tenant-global ACL label registry.
+  - name: audit
+    description: Tenant-scoped administrative audit events.
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Check process liveness
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /readyz:
+    get:
+      tags: [health]
+      operationId: getReadiness
+      summary: Check dependency readiness
+      security: []
+      responses:
+        '200':
+          description: Dependencies are ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Start a console session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Session created. The session cookie is set on the response.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: End the current console session
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Session revoked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/auth/session:
+    get:
+      tags: [auth]
+      operationId: getSession
+      summary: Get the current session context
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current session context.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionContext'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /v1/auth/csrf:
+    get:
+      tags: [auth]
+      operationId: getCsrfToken
+      summary: Issue a CSRF token for the current session
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: CSRF token for in-memory client use.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsrfResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /v1/invitations/{identifier}:
+    get:
+      tags: [invitations]
+      operationId: previewInvitation
+      summary: Preview an invitation token
+      description: For GET, identifier is the invitation token. Invalid tokens return a generic not-found or gone response.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationIdentifier'
+      responses:
+        '200':
+          description: Invitation preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreview'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+    delete:
+      tags: [invitations]
+      operationId: revokeInvitation
+      summary: Revoke a pending invitation
+      description: For DELETE, identifier is the invitation UUID.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationIdentifier'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Invitation revoked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/invitations/{token}/accept:
+    post:
+      tags: [invitations]
+      operationId: acceptInvitation
+      summary: Accept an invitation and create a session
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitationRequest'
+      responses:
+        '200':
+          description: Membership and session created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/invitations:
+    get:
+      tags: [invitations]
+      operationId: listInvitations
+      summary: List pending invitations
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Pending invitations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [invitations]
+      operationId: createInvitation
+      summary: Create a one-time invitation
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitationRequest'
+      responses:
+        '201':
+          description: Invitation created. The link is returned once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedInvitation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/workspace:
+    get:
+      tags: [workspace]
+      operationId: getWorkspace
+      summary: Get the current workspace
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Workspace summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /v1/members:
+    get:
+      tags: [members]
+      operationId: listMembers
+      summary: List workspace members
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Workspace members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/members/{user_id}:
+    patch:
+      tags: [members]
+      operationId: updateMember
+      summary: Update a member role or ACL labels
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemberRequest'
+      responses:
+        '200':
+          description: Updated member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [members]
+      operationId: removeMember
+      summary: Remove a workspace member
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Member removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/acl-labels:
+    get:
+      tags: [acl-labels]
+      operationId: listAclLabels
+      summary: List workspace ACL labels
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: ACL labels.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AclLabelList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      tags: [acl-labels]
+      operationId: createAclLabel
+      summary: Create a workspace ACL label
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAclLabelRequest'
+      responses:
+        '201':
+          description: ACL label created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AclLabel'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/audit-events:
+    get:
+      tags: [audit]
+      operationId: listAuditEvents
+      summary: List tenant-scoped audit events
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: actor
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: result
+          in: query
+          schema:
+            type: string
+        - name: resource_type
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Audit events.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: rag_session
+      description: Server-side console session cookie.
+  headers:
+    XRequestId:
+      description: Request identifier for tracing and audit correlation.
+      schema:
+        type: string
+  parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema:
+        type: string
+    InvitationIdentifier:
+      name: identifier
+      in: path
+      required: true
+      schema:
+        type: string
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+  responses:
+    Unauthenticated:
+      description: Missing or invalid credentials.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: Authenticated but denied.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: Resource not found or not visible to the current tenant.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Gone:
+      description: Invitation expired or already consumed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Conflict:
+      description: Request conflicts with current state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    RateLimited:
+      description: Request rate limited.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ServiceUnavailable:
+      description: Dependency unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          $ref: '#/components/schemas/ApiError'
+    ApiError:
+      type: object
+      required: [code, message, details, request_id]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+        request_id:
+          type: string
+    ErrorDetail:
+      type: object
+      required: [field, message]
+      additionalProperties: false
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    HealthResponse:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [ok, ready]
+    LoginRequest:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+    AuthResponse:
+      type: object
+      required: [user, workspace, role, acl_roles]
+      additionalProperties: false
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        workspace:
+          $ref: '#/components/schemas/WorkspaceSummary'
+        role:
+          $ref: '#/components/schemas/Role'
+        acl_roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    SessionContext:
+      type: object
+      required: [user, workspace, role, acl_roles]
+      additionalProperties: false
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        workspace:
+          $ref: '#/components/schemas/WorkspaceSummary'
+        role:
+          $ref: '#/components/schemas/Role'
+        acl_roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    CsrfResponse:
+      type: object
+      required: [csrf_token]
+      additionalProperties: false
+      properties:
+        csrf_token:
+          type: string
+    UserSummary:
+      type: object
+      required: [id, email, display_name]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+    WorkspaceSummary:
+      type: object
+      required: [id, name, slug]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+    Role:
+      type: string
+      enum: [owner, admin, editor, viewer]
+    Member:
+      type: object
+      required: [user, role, acl_roles, created_at]
+      additionalProperties: false
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        role:
+          $ref: '#/components/schemas/Role'
+        acl_roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        last_active_at:
+          type: [string, 'null']
+          format: date-time
+    InvitationPreview:
+      type: object
+      required: [workspace, email, role, acl_roles, expires_at]
+      additionalProperties: false
+      properties:
+        workspace:
+          $ref: '#/components/schemas/WorkspaceSummary'
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        acl_roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+    Invitation:
+      type: object
+      required: [id, email, role, acl_roles, expires_at, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        acl_roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CreatedInvitation:
+      allOf:
+        - $ref: '#/components/schemas/Invitation'
+        - type: object
+          required: [invite_url]
+          properties:
+            invite_url:
+              type: string
+              format: uri
+    InvitationList:
+      $ref: '#/components/schemas/ListInvitation'
+    ListInvitation:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invitation'
+        next_cursor:
+          type: [string, 'null']
+    CreateInvitationRequest:
+      type: object
+      required: [email, role, acl_roles]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [admin, editor, viewer]
+        acl_roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    AcceptInvitationRequest:
+      type: object
+      required: [email, display_name, password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        password:
+          type: string
+          minLength: 12
+    MemberList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+        next_cursor:
+          type: [string, 'null']
+    UpdateMemberRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum: [admin, editor, viewer]
+        acl_roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    AclLabel:
+      type: object
+      required: [id, name, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    AclLabelList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AclLabel'
+        next_cursor:
+          type: [string, 'null']
+    CreateAclLabelRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+    AuditEvent:
+      type: object
+      required: [id, created_at, actor_type, actor_id, action, result, request_id]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        actor_type:
+          type: string
+        actor_id:
+          type: string
+        action:
+          type: string
+        resource_type:
+          type: [string, 'null']
+        resource_id:
+          type: [string, 'null']
+        result:
+          type: string
+        request_id:
+          type: string
+        ip:
+          type: [string, 'null']
+        user_agent:
+          type: [string, 'null']
+        metadata:
+          type: object
+          additionalProperties: true
+    AuditEventList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        next_cursor:
+          type: [string, 'null']

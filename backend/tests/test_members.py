@@ -1,0 +1,181 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.deps import get_db
+from app.core.errors import AppError
+from app.core.rbac import Principal
+from app.core.security import hash_password
+from app.main import app
+from app.models.acl_label import AclLabel
+from app.models.membership import Membership
+from app.models.session import SessionRecord
+from app.models.tenant import Tenant
+from app.models.user import User
+from app.services.members import remove_member, update_member
+
+
+def _seed_members(db_session):
+    tenant = Tenant(name="Acme", slug="acme")
+    owner = User(
+        email="owner@example.com",
+        display_name="Owner",
+        password_hash=hash_password("owner password"),
+    )
+    editor = User(
+        email="editor@example.com",
+        display_name="Editor",
+        password_hash=hash_password("editor password"),
+    )
+    viewer = User(
+        email="viewer@example.com",
+        display_name="Viewer",
+        password_hash=hash_password("viewer password"),
+    )
+    db_session.add_all([tenant, owner, editor, viewer])
+    db_session.flush()
+    db_session.add_all(
+        [
+            Membership(
+                tenant_id=tenant.id,
+                user_id=owner.id,
+                role="owner",
+                acl_roles=["public", "finance"],
+            ),
+            Membership(
+                tenant_id=tenant.id,
+                user_id=editor.id,
+                role="editor",
+                acl_roles=["public"],
+            ),
+            Membership(
+                tenant_id=tenant.id,
+                user_id=viewer.id,
+                role="viewer",
+                acl_roles=["public"],
+            ),
+            AclLabel(tenant_id=tenant.id, name="public"),
+            AclLabel(tenant_id=tenant.id, name="finance"),
+        ]
+    )
+    db_session.commit()
+    return tenant, owner, editor, viewer
+
+
+def test_owner_can_update_and_remove_member(db_session) -> None:
+    tenant, owner, editor, _ = _seed_members(db_session)
+    principal = Principal(owner.id, tenant.id, "owner", ("public", "finance"))
+    updated = update_member(
+        db_session,
+        principal=principal,
+        user_id=editor.id,
+        role="viewer",
+        acl_roles=["finance"],
+    )
+    db_session.commit()
+    assert updated.role == "viewer"
+    assert updated.acl_roles == ["finance"]
+    remove_member(db_session, principal=principal, user_id=editor.id)
+    db_session.commit()
+    assert db_session.get(Membership, updated.id) is None
+
+
+def test_admin_cannot_manage_owner_or_grant_admin(db_session) -> None:
+    tenant, owner, editor, _ = _seed_members(db_session)
+    admin = User(
+        email="admin@example.com",
+        display_name="Admin",
+        password_hash=hash_password("admin password"),
+    )
+    db_session.add(admin)
+    db_session.flush()
+    db_session.add(
+        Membership(
+            tenant_id=tenant.id, user_id=admin.id, role="admin", acl_roles=["public"]
+        )
+    )
+    db_session.commit()
+    principal = Principal(admin.id, tenant.id, "admin", ("public",))
+
+    with pytest.raises(AppError) as owner_error:
+        update_member(
+            db_session,
+            principal=principal,
+            user_id=owner.id,
+            role="viewer",
+            acl_roles=None,
+        )
+    assert owner_error.value.status_code == 403
+    with pytest.raises(AppError) as role_error:
+        update_member(
+            db_session,
+            principal=principal,
+            user_id=editor.id,
+            role="admin",
+            acl_roles=None,
+        )
+    assert role_error.value.status_code == 403
+
+
+def test_last_owner_cannot_be_demoted_or_removed(db_session) -> None:
+    tenant, owner, _, _ = _seed_members(db_session)
+    principal = Principal(owner.id, tenant.id, "owner", ("public", "finance"))
+
+    with pytest.raises(AppError) as demote_error:
+        update_member(
+            db_session,
+            principal=principal,
+            user_id=owner.id,
+            role="admin",
+            acl_roles=None,
+        )
+    assert demote_error.value.status_code == 409
+    with pytest.raises(AppError) as remove_error:
+        remove_member(db_session, principal=principal, user_id=owner.id)
+    assert remove_error.value.status_code == 409
+
+
+def test_member_and_acl_endpoints_enforce_roles(db_session) -> None:
+    _tenant, owner, editor, viewer = _seed_members(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as client:
+            assert (
+                client.post(
+                    "/v1/auth/login",
+                    json={"email": owner.email, "password": "owner password"},
+                ).status_code
+                == 200
+            )
+            csrf = client.get("/v1/auth/csrf").json()["csrf_token"]
+            members_response = client.get("/v1/members")
+            assert members_response.status_code == 200
+            assert len(members_response.json()["items"]) == 3
+            update_response = client.patch(
+                f"/v1/members/{editor.id}",
+                headers={"X-CSRF-Token": csrf},
+                json={"role": "viewer", "acl_roles": ["finance"]},
+            )
+            assert update_response.status_code == 200
+            assert update_response.json()["role"] == "viewer"
+            assert client.get("/v1/acl-labels").status_code == 200
+            label_response = client.post(
+                "/v1/acl-labels",
+                headers={"X-CSRF-Token": csrf},
+                json={"name": "legal"},
+            )
+            assert label_response.status_code == 201
+
+        db_session.rollback()
+        db_session.query(SessionRecord).delete()
+        db_session.query(Membership).filter(Membership.user_id == owner.id).update(
+            {Membership.role: "viewer"}
+        )
+        db_session.commit()
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as client:
+            client.post(
+                "/v1/auth/login",
+                json={"email": viewer.email, "password": "viewer password"},
+            )
+            assert client.get("/v1/members").status_code == 403
+    finally:
+        app.dependency_overrides.clear()

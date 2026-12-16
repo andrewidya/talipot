@@ -1,0 +1,191 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.deps import get_db
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.core.rate_limit import LoginRateLimiter
+from app.core.security import hash_password
+from app.main import app
+from app.models.membership import Membership
+from app.models.tenant import Tenant
+from app.models.user import User
+from app.services.auth import get_authenticated_session, login, logout
+
+
+def _seed_member(db_session):
+    tenant = Tenant(name="Acme", slug="acme")
+    user = User(
+        email="ana@example.com",
+        display_name="Ana",
+        password_hash=hash_password("correct horse battery staple"),
+    )
+    db_session.add_all([tenant, user])
+    db_session.flush()
+    membership = Membership(
+        tenant_id=tenant.id,
+        user_id=user.id,
+        role="owner",
+        acl_roles=["public", "finance"],
+    )
+    db_session.add(membership)
+    db_session.commit()
+    return user, tenant
+
+
+def test_login_creates_and_rotates_session(db_session) -> None:
+    user, tenant = _seed_member(db_session)
+    settings = Settings()
+    limiter = LoginRateLimiter()
+
+    first = login(
+        db_session,
+        email=user.email,
+        password="correct horse battery staple",
+        ip="127.0.0.1",
+        user_agent="pytest",
+        existing_token=None,
+        limiter=limiter,
+        settings=settings,
+    )
+    db_session.commit()
+    assert first.authenticated.tenant.id == tenant.id
+    assert get_authenticated_session(db_session, first.session_token).user.id == user.id
+
+    second = login(
+        db_session,
+        email=user.email,
+        password="correct horse battery staple",
+        ip="127.0.0.1",
+        user_agent="pytest",
+        existing_token=first.session_token,
+        limiter=limiter,
+        settings=settings,
+    )
+    db_session.commit()
+    with pytest.raises(AppError) as error:
+        get_authenticated_session(db_session, first.session_token)
+    assert error.value.status_code == 401
+    assert (
+        get_authenticated_session(db_session, second.session_token).user.id == user.id
+    )
+
+
+def test_invalid_login_and_rate_limit(db_session) -> None:
+    user, _ = _seed_member(db_session)
+    limiter = LoginRateLimiter(attempts=2, window_seconds=60)
+    settings = Settings()
+
+    for _ in range(2):
+        with pytest.raises(AppError) as error:
+            login(
+                db_session,
+                email=user.email,
+                password="wrong password",
+                ip="127.0.0.1",
+                user_agent=None,
+                existing_token=None,
+                limiter=limiter,
+                settings=settings,
+            )
+        assert error.value.status_code == 401
+
+    with pytest.raises(AppError) as error:
+        login(
+            db_session,
+            email=user.email,
+            password="correct horse battery staple",
+            ip="127.0.0.1",
+            user_agent=None,
+            existing_token=None,
+            limiter=limiter,
+            settings=settings,
+        )
+    assert error.value.status_code == 429
+
+
+def test_expired_session_and_logout(db_session) -> None:
+    user, _ = _seed_member(db_session)
+    settings = Settings()
+    created = login(
+        db_session,
+        email=user.email,
+        password="correct horse battery staple",
+        ip="127.0.0.1",
+        user_agent=None,
+        existing_token=None,
+        limiter=LoginRateLimiter(),
+        settings=settings,
+    )
+    db_session.commit()
+
+    created.authenticated.session.idle_expires_at = datetime.now(UTC) - timedelta(
+        seconds=1
+    )
+    db_session.commit()
+    with pytest.raises(AppError) as error:
+        get_authenticated_session(db_session, created.session_token)
+    assert error.value.status_code == 401
+
+    created = login(
+        db_session,
+        email=user.email,
+        password="correct horse battery staple",
+        ip="127.0.0.1",
+        user_agent=None,
+        existing_token=None,
+        limiter=LoginRateLimiter(),
+        settings=settings,
+    )
+    logout(db_session, created.authenticated)
+    db_session.commit()
+    with pytest.raises(AppError):
+        get_authenticated_session(db_session, created.session_token)
+
+
+def test_auth_endpoints_set_cookie_and_require_csrf(db_session) -> None:
+    _seed_member(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as client:
+            login_response = client.post(
+                "/v1/auth/login",
+                json={
+                    "email": "ana@example.com",
+                    "password": "correct horse battery staple",
+                },
+            )
+            assert login_response.status_code == 200
+            assert "rag_session=" in login_response.headers["set-cookie"]
+
+            session_response = client.get("/v1/auth/session")
+            assert session_response.status_code == 200
+            assert session_response.json()["role"] == "owner"
+
+            csrf_response = client.get("/v1/auth/csrf")
+            assert csrf_response.status_code == 200
+            csrf_token = csrf_response.json()["csrf_token"]
+
+            assert client.post("/v1/auth/logout").status_code == 403
+            assert (
+                client.post(
+                    "/v1/auth/logout",
+                    headers={
+                        "Origin": "https://attacker.example",
+                        "X-CSRF-Token": csrf_token,
+                    },
+                ).status_code
+                == 403
+            )
+            assert (
+                client.post(
+                    "/v1/auth/logout",
+                    headers={"X-CSRF-Token": csrf_token},
+                ).status_code
+                == 204
+            )
+            assert client.get("/v1/auth/session").status_code == 401
+    finally:
+        app.dependency_overrides.clear()

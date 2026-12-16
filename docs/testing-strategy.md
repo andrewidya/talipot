@@ -1,0 +1,352 @@
+# Testing Strategy
+
+Status: Draft
+Last updated: 2026-12-16
+Related: `docs/architecture.md`, `docs/rbac-matrix.md`, `docs/security.md`,
+`docs/api-conventions.md`
+
+## 1. Goals
+
+- Prove tenant isolation and ACL enforcement, not just happy paths.
+- Catch contract drift before it reaches clients.
+- Keep ingestion and retrieval behavior deterministic in tests.
+- Make security regressions release-blocking.
+- Keep the suite fast enough for every pull request.
+
+## 2. Test Layers
+
+| Layer | Tool | Scope | Runs on |
+|---|---|---|---|
+| Contract | Redocly, datamodel-codegen, orval, tsc | OpenAPI and generated clients | PR |
+| Backend unit | pytest | Parsers, chunker, RRF, scores, authz predicates | PR |
+| Backend integration | pytest + PostgreSQL/pgvector | API, DB, RBAC, ingestion, retrieval | PR |
+| MCP | pytest + httpx/subprocess | HTTP and stdio tools, auth, scopes | PR |
+| Frontend unit | Vitest + Testing Library | Components, states, forms | PR |
+| Frontend build | tsc, vite build | Types and bundling | PR |
+| E2E | Playwright (proposed) | Critical user flows | Nightly or P1 |
+| Performance | pytest benchmark / custom timing | p95 latency, index usage | Nightly |
+| Security scans | pip-audit, npm audit, gitleaks, trivy | Dependencies, secrets, images | PR/nightly |
+| Migration | pytest + Alembic | Schema, indexes, extensions | PR |
+| Model smoke | pytest `-m slow` | Real fastembed embed and rerank | Nightly |
+
+## 3. Test Environments and Data
+
+- Use real PostgreSQL 16 with pgvector for integration tests.
+- Never use SQLite; `vector`, `tsvector`, and array operators differ.
+- CI uses a `pgvector/pgvector:pg16` service container.
+- `TEST_DATABASE_URL` points to a disposable database.
+- Run migrations once per test session.
+- Use transaction rollback per test where possible.
+- Use truncation for tests that commit, such as worker tests.
+- Test data is synthetic; never use customer documents or secrets.
+- Fixtures include PDF, DOCX, Markdown, HTML, and plain text samples with known
+  page and text content.
+
+Required fixtures:
+
+- Tenants: A and B.
+- Users: owner, admin, editor, viewer in each tenant.
+- ACL labels: `public`, `hr`, `eng`.
+- Documents with disjoint ACL labels.
+- API keys: `read`, `ingest`, revoked, expired.
+- Invitations: valid, expired, consumed.
+- Ingestion jobs: queued, processing, stale, failed.
+
+## 4. Backend Unit Tests
+
+Cover:
+
+- Parser adapters: text extraction, page numbers, malformed input.
+- Chunker: size, overlap, token boundaries, empty input, Unicode.
+- RRF: rank fusion order and tie handling.
+- Score normalization: vector, keyword, rerank, final score.
+- Authz predicates: tenant, ACL overlap, metadata visibility, write rules.
+- Error mapping: domain error to HTTP status and machine code.
+- Validation: empty ACL labels, unknown labels, oversized metadata.
+
+No database and no model downloads in unit tests.
+
+## 5. Backend Integration Tests
+
+API and database:
+
+- Login, logout, session expiry, tenant switch, CSRF.
+- Invite create, accept, expire, replay.
+- Member role and ACL changes, escalation denial.
+- API key create, list, revoke, last-used, scope enforcement.
+- Collection CRUD and embedding model change restrictions.
+- Document upload, metadata visibility, ACL update restrictions, delete.
+- Pagination, sorting allowlist, idempotency key behavior.
+- Error envelopes and status codes.
+
+Tenant isolation:
+
+- Tenant A principal cannot read, mutate, search, or delete tenant B resources.
+- Cross-tenant IDs return `404`.
+- List endpoints omit cross-tenant resources.
+- Audit rows are tenant-scoped.
+
+RBAC:
+
+- Every row in `docs/rbac-matrix.md` verification matrix has a test.
+- Parametrize role × action to prevent gaps.
+- Test `owner`/`admin` ACL no-bypass behavior.
+- Test editor cannot broaden ACL or mutate hidden documents.
+- Test metadata visibility does not grant chunk access.
+
+## 6. Ingestion and Worker Tests
+
+- Happy path for each supported format.
+- Duplicate content hash returns existing document and no new job.
+- ACL label subset enforcement at upload.
+- Parse failure becomes `failed`, not partial `ready`.
+- Embedding failure retries with backoff.
+- Max attempts and permanent failure.
+- Stale `processing` job is reclaimed.
+- Two workers claim one job only once.
+- Chunk writes are atomic.
+- Orphan storage object cleanup.
+- Reindex transitions `ready -> queued -> ready`.
+
+Use a fake embedder for deterministic tests. Keep one slow test with the real
+model.
+
+## 7. Retrieval Tests
+
+Deterministic retrieval:
+
+- Seed chunks with known vectors through a fake embedder.
+- Test vector-only, keyword-only, and hybrid paths.
+- Test RRF ordering.
+- Test rerank on and off.
+- Test `top_k` bounds and empty results.
+- Test collection filter.
+- Test citation fields resolve to real chunks.
+- Test final score and component scores.
+
+Security retrieval:
+
+- ACL mismatch returns no chunks.
+- Tenant mismatch returns no chunks.
+- `owner`/`admin` without the ACL label cannot retrieve content.
+- Metadata-visible document does not expose chunks.
+- Filtered ANN does not leak disallowed chunks under selective filters.
+
+Performance:
+
+- Seed 10k chunks across tenants.
+- Measure p95 for top-20 without rerank and with rerank.
+- Run `EXPLAIN ANALYZE` and assert expected index usage where practical.
+- Verify filtered HNSW behavior with selective ACL labels.
+
+## 8. MCP Tests
+
+HTTP transport:
+
+- Missing, invalid, revoked, and expired keys are rejected.
+- Scope enforcement for read and ingest.
+- ACL enforcement matches REST.
+- Tool list contains only the MVP tools.
+- No administrative tools are exposed.
+- Tool errors include code and request ID.
+- Tenant cannot be supplied as a tool parameter.
+
+stdio transport:
+
+- Wrapper proxies to HTTP and never connects to the database.
+- API key is read from the environment, not argv.
+- Tool call and error passthrough.
+- No secrets in process arguments or logs.
+
+Schema parity:
+
+- MCP tool fields match shared OpenAPI request and response components.
+- Add `contracts/mcp-tools.yaml` only if code-level parity becomes unmanageable.
+
+## 9. Contract Tests
+
+- Redocly lint passes with zero errors.
+- `make generate` succeeds.
+- Generated Pydantic models import.
+- Generated TypeScript compiles via `npm run typecheck`.
+- If generated files are committed, assert a clean diff after generation.
+- Every operation has `operationId`, security, examples, and error responses.
+- Request schemas reject unknown fields.
+- List and error envelopes match conventions.
+- Breaking changes are detected by comparing exported components.
+
+Optional later: Schemathesis property-based API tests.
+
+## 10. Frontend Tests
+
+Component tests:
+
+- Loading, empty, error, and permission-denied states.
+- Documents table, status badges, chunk inspector.
+- Retrieval playground scores, citations, and filters.
+- API key creation and one-time secret display.
+- MCP connection snippets.
+- Members and role controls.
+- Forms validation and disabled states.
+- Theme parity for light and dark tokens.
+
+Mocking:
+
+- Prefer mocking generated hooks with a test `QueryClient`.
+- Add MSW only if network-level behavior needs coverage.
+- Never duplicate API types in tests.
+
+Accessibility:
+
+- Keyboard navigation for dialogs, sheets, and menus.
+- Focus management.
+- Contrast checks in `/_design`.
+- Add automated axe checks when tooling is installed.
+
+E2E (P1, Playwright):
+
+- First-run setup.
+- Invite acceptance.
+- Upload and wait for `ready`.
+- Search and inspect results.
+- Create API key and copy MCP snippet.
+- Role change and permission-denied path.
+- Light and dark theme smoke.
+
+## 11. Security Tests
+
+Map each threat in `docs/security.md` to a test:
+
+- Cross-tenant IDOR and list omission.
+- ACL bypass and post-filter regression.
+- Privilege escalation and metadata leak.
+- CSRF and session rotation.
+- API key revocation and scope denial.
+- Invite replay and expiry.
+- Upload size, MIME spoofing, archive bomb, path traversal filename.
+- SQL injection in search and sort parameters.
+- XSS rendering of chunk content.
+- MCP auth bypass and tool scope.
+- Audit event emission for admin actions and denials.
+- Dependency, secret, and container scans.
+
+## 12. Performance and Load Tests
+
+MVP gates:
+
+- Search p95 <= 800 ms for top-20 without rerank at 10k chunks/tenant.
+- Search p95 <= 1.5 s with rerank at 10k chunks/tenant.
+- Metadata API p95 <= 200 ms.
+- Worker processes the fixture corpus within a defined budget.
+
+Test dataset:
+
+- 5 tenants.
+- 1,000 documents.
+- 10,000 chunks.
+- Mixed ACL labels and collections.
+
+Run nightly or before release, not on every PR.
+
+## 13. Migration Tests
+
+- `alembic upgrade head` from an empty database.
+- `alembic check` detects no model drift.
+- `vector` extension exists.
+- HNSW index uses `vector_cosine_ops`.
+- GIN index exists for `content_tsv`.
+- Unique and partial indexes exist.
+- Downgrade tested on a disposable database.
+- Migration filenames follow the timestamp convention.
+
+## 14. Failure Injection
+
+Test explicit failure modes:
+
+- Database unavailable during request.
+- Model load failure at startup.
+- Storage write and read failure.
+- Parser crash or timeout.
+- Worker crash mid-job.
+- Revoked key during active session.
+- Audit insert failure policy.
+
+## 15. CI Gates
+
+Pull request:
+
+1. Contract lint and generation.
+2. Backend lint and format check.
+3. Backend unit and integration tests.
+4. Frontend lint, typecheck, tests, build.
+5. Security scans for dependencies and secrets.
+6. Migration test.
+
+Nightly:
+
+1. Slow model tests.
+2. E2E tests.
+3. Performance tests.
+4. Container scan.
+5. Full security scan.
+
+## 16. Coverage and Quality Gates
+
+- Backend line coverage >= 85%.
+- `app/services/authz`, retrieval, and ingestion >= 90%.
+- Frontend component coverage >= 75%.
+- Coverage is a signal, not a substitute for the RBAC matrix.
+- No merge with failing tests, lint, typecheck, or build.
+- Flaky tests are quarantined with an issue and owner; no arbitrary sleeps.
+
+Tooling to add: `pytest-cov`, `@vitest/coverage-v8`, and optionally `msw`,
+`vitest-axe`, and Playwright.
+
+## 16.1 Code Review Evidence
+
+- Security-sensitive changes require explicit tests for authentication, authorization,
+  cross-tenant isolation, CSRF/session behavior, secret redaction, input limits, and
+  failure paths as applicable.
+- Review findings are ordered by blocker, high, medium, and low severity and include a
+  file/line reference, impact, remediation, and verification evidence.
+- A review that finds no issues must state that explicitly and list residual testing or
+  deployment gaps.
+- Style preferences are not review findings unless required by `AGENTS.md`, a constitution,
+  or an enforced tool.
+
+## 17. Local Commands
+
+```bash
+make lint
+make test
+cd backend && uv run pytest -m "not slow"
+cd backend && uv run pytest -m integration
+cd backend && uv run pytest -m mcp
+cd backend && uv run pytest -m slow
+cd frontend && npm run test
+cd frontend && npm run lint && npm run typecheck && npm run build
+```
+
+Integration and MCP tests require `TEST_DATABASE_URL`. Unit-only runs use
+`uv run pytest -m unit`. `make test` requires the test database to be available.
+
+## 18. Definition of Done
+
+- Contract updated and regenerated when API behavior changes.
+- Tests added for new behavior and every affected authorization rule.
+- Loading, empty, error, and permission-denied states covered for UI work.
+- Security impact assessed against `docs/security.md`.
+- Audit events added for new admin or sensitive actions.
+- `make lint` and `make test` pass.
+- No secrets, real customer data, or credentials in fixtures.
+
+## 19. Open Questions
+
+- Playwright vs another E2E tool.
+- Testcontainers vs service containers.
+- Whether generated files are committed and diff-checked.
+- Real model tests in PR or nightly only.
+- Coverage thresholds after the first implementation.
+- MCP tool contract file vs OpenAPI component reuse.
+- Accessibility tooling choice.
+- Auth provider test strategy.

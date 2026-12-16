@@ -1,0 +1,68 @@
+.PHONY: generate setup setup-backend setup-frontend setup-precommit \
+        dev-backend dev-frontend test test-backend test-frontend \
+        lint lint-backend lint-frontend lint-all \
+        db-up db-down db-reset db-logs db-psql
+
+generate:
+	npx @redocly/cli lint contracts/openapi.yaml
+	cd backend && uv run datamodel-codegen \
+		--input ../contracts/openapi.yaml \
+		--input-file-type openapi \
+		--output app/schemas/generated/models.py \
+		--output-model-type pydantic_v2.BaseModel
+	cd frontend && npx orval --config orval.config.ts
+
+db-up:
+	docker compose up -d --wait db
+
+db-down:
+	docker compose down
+
+db-reset:
+	docker compose down -v
+
+db-logs:
+	docker compose logs -f db
+
+db-psql:
+	docker compose exec db psql -U rag_brain -d rag_brain
+
+setup: setup-backend setup-frontend
+
+setup-backend:
+	cd backend && uv sync
+
+setup-frontend:
+	cd frontend && npm install
+
+setup-precommit:
+	cd backend && uv run pre-commit install
+
+# Linters also run automatically via pre-commit hooks on `git commit`.
+lint-backend:
+	cd backend && uv run ruff check .
+	cd backend && uv run ruff format --check .
+
+lint-frontend:
+	cd frontend && npm run lint
+	cd frontend && npm run typecheck
+
+lint: lint-backend lint-frontend
+
+# Run every pre-commit hook against the whole tree (not just staged files).
+lint-all:
+	cd backend && uv run pre-commit run --all-files
+
+dev-backend:
+	cd backend && uv run uvicorn app.main:app --reload
+
+dev-frontend:
+	cd frontend && npm run dev
+
+test-backend:
+	cd backend && uv run pytest
+
+test-frontend:
+	cd frontend && npm run test
+
+test: test-backend test-frontend

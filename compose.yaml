@@ -1,0 +1,23 @@
+name: rag-brain
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: rag-brain-db
+    environment:
+      POSTGRES_DB: rag_brain
+      POSTGRES_USER: rag_brain
+      POSTGRES_PASSWORD: rag_brain_dev
+    ports:
+      - "5433:5432"
+    volumes:
+      - rag_brain_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag_brain -d rag_brain"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  rag_brain_pgdata:

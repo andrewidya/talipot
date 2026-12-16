@@ -1,0 +1,57 @@
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.core.rate_limit import LoginRateLimiter
+from app.core.request_id import resolve_request_id
+from app.core.security import (
+    generate_secret,
+    hash_password,
+    hash_secret,
+    normalize_email,
+    verify_password,
+)
+
+
+def test_passwords_are_hashed_and_verified() -> None:
+    password_hash = hash_password("correct horse battery staple")
+
+    assert password_hash != "correct horse battery staple"
+    assert verify_password(password_hash, "correct horse battery staple")
+    assert not verify_password(password_hash, "wrong password")
+
+
+def test_secrets_are_random_and_hashed() -> None:
+    first = generate_secret()
+    second = generate_secret()
+
+    assert first != second
+    assert hash_secret(first) != first
+
+
+def test_email_normalization_and_rate_limit() -> None:
+    limiter = LoginRateLimiter(attempts=2, window_seconds=60)
+    key = ["ip:127.0.0.1", "email:USER@example.com"]
+
+    assert normalize_email(" USER@Example.COM ") == "user@example.com"
+    assert limiter.retry_after(key) is None
+    limiter.record_failure(key)
+    limiter.record_failure(key)
+    assert limiter.retry_after(key) is not None
+    limiter.clear(key)
+    assert limiter.retry_after(key) is None
+
+
+def test_app_error_has_stable_fields() -> None:
+    error = AppError("forbidden", "Denied", 403)
+
+    assert error.code == "forbidden"
+    assert error.status_code == 403
+
+
+def test_request_id_accepts_safe_values_and_replaces_invalid_values() -> None:
+    assert resolve_request_id("req-test-123") == "req-test-123"
+    assert resolve_request_id("not safe/for headers") != "not safe/for headers"
+    assert resolve_request_id(None).startswith("req_")
+
+
+def test_production_always_uses_secure_cookies() -> None:
+    assert Settings(app_env="production", cookie_secure=False).effective_cookie_secure

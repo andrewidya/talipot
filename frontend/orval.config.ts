@@ -1,0 +1,18 @@
+import { defineConfig } from 'orval';
+
+export default defineConfig({
+  ragBrainApi: {
+    input: '../contracts/openapi.yaml',
+    output: {
+      mode: 'single',
+      target: 'src/api/generated/index.ts',
+      client: 'react-query',
+      override: {
+        mutator: {
+          path: './src/lib/api-client.ts',
+          name: 'customInstance',
+        },
+      },
+    },
+  },
+});

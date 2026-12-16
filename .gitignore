@@ -1,0 +1,22 @@
+# Secrets and local config: .env is never committed (docs/EVA_REPO.md §10)
+.env
+.env.*
+!.env.example
+
+# Backend
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Frontend
+node_modules/
+frontend/dist/
+coverage/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/

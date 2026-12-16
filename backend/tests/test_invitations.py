@@ -1,0 +1,184 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.deps import get_db
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.core.rbac import Principal
+from app.core.security import hash_password
+from app.main import app
+from app.models.acl_label import AclLabel
+from app.models.membership import Membership
+from app.models.tenant import Tenant
+from app.models.user import User
+from app.services.auth import get_authenticated_session
+from app.services.invitations import (
+    accept_invitation,
+    create_invitation,
+    preview_invitation,
+    revoke_invitation,
+)
+
+
+def _seed_owner(db_session):
+    tenant = Tenant(name="Acme", slug="acme")
+    owner = User(
+        email="owner@example.com",
+        display_name="Owner",
+        password_hash=hash_password("correct horse battery staple"),
+    )
+    db_session.add_all([tenant, owner])
+    db_session.flush()
+    db_session.add_all(
+        [
+            Membership(
+                tenant_id=tenant.id,
+                user_id=owner.id,
+                role="owner",
+                acl_roles=["public", "finance"],
+            ),
+            AclLabel(tenant_id=tenant.id, name="public"),
+            AclLabel(tenant_id=tenant.id, name="finance"),
+        ]
+    )
+    db_session.commit()
+    return tenant, owner, Principal(owner.id, tenant.id, "owner", ("public", "finance"))
+
+
+def test_invitation_acceptance_is_bound_and_single_use(db_session) -> None:
+    tenant, owner, principal = _seed_owner(db_session)
+    created = create_invitation(
+        db_session,
+        principal=principal,
+        email="new@example.com",
+        role="editor",
+        acl_roles=["finance"],
+        created_by=owner.id,
+        settings=Settings(),
+    )
+    db_session.commit()
+
+    preview = preview_invitation(db_session, created.token)
+    assert preview.tenant.id == tenant.id
+    assert preview.invitation.email == "new@example.com"
+
+    with pytest.raises(AppError) as mismatch:
+        accept_invitation(
+            db_session,
+            token=created.token,
+            email="wrong@example.com",
+            display_name="New User",
+            password="a long secure password",
+            ip="127.0.0.1",
+            user_agent="pytest",
+            settings=Settings(),
+        )
+    assert mismatch.value.status_code == 403
+
+    accepted = accept_invitation(
+        db_session,
+        token=created.token,
+        email="new@example.com",
+        display_name="New User",
+        password="a long secure password",
+        ip="127.0.0.1",
+        user_agent="pytest",
+        settings=Settings(),
+    )
+    db_session.commit()
+    assert accepted.authenticated.membership.role == "editor"
+    assert accepted.authenticated.membership.acl_roles == ["finance"]
+    assert (
+        get_authenticated_session(db_session, accepted.session_token).user.email
+        == "new@example.com"
+    )
+
+    with pytest.raises(AppError) as replay:
+        accept_invitation(
+            db_session,
+            token=created.token,
+            email="new@example.com",
+            display_name="New User",
+            password="a long secure password",
+            ip="127.0.0.1",
+            user_agent="pytest",
+            settings=Settings(),
+        )
+    assert replay.value.status_code == 410
+
+
+def test_invitation_revoke_and_expiry(db_session) -> None:
+    _, owner, principal = _seed_owner(db_session)
+    created = create_invitation(
+        db_session,
+        principal=principal,
+        email="new@example.com",
+        role="viewer",
+        acl_roles=["public"],
+        created_by=owner.id,
+        settings=Settings(),
+    )
+    db_session.commit()
+    revoke_invitation(
+        db_session, principal=principal, invitation_id=created.invitation.id
+    )
+    db_session.commit()
+    with pytest.raises(AppError) as revoked:
+        preview_invitation(db_session, created.token)
+    assert revoked.value.status_code == 404
+
+    created = create_invitation(
+        db_session,
+        principal=principal,
+        email="expired@example.com",
+        role="viewer",
+        acl_roles=["public"],
+        created_by=owner.id,
+        settings=Settings(),
+    )
+    created.invitation.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.commit()
+    with pytest.raises(AppError) as expired:
+        preview_invitation(db_session, created.token)
+    assert expired.value.status_code == 410
+
+
+def test_invitation_endpoints_create_preview_accept_and_revoke(db_session) -> None:
+    _, owner, _ = _seed_owner(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as client:
+            login_response = client.post(
+                "/v1/auth/login",
+                json={"email": owner.email, "password": "correct horse battery staple"},
+            )
+            assert login_response.status_code == 200
+            csrf = client.get("/v1/auth/csrf").json()["csrf_token"]
+            create_response = client.post(
+                "/v1/invitations",
+                headers={"X-CSRF-Token": csrf},
+                json={
+                    "email": "api@example.com",
+                    "role": "editor",
+                    "acl_roles": ["finance"],
+                },
+            )
+            assert create_response.status_code == 201
+            invitation = create_response.json()
+            token = invitation["invite_url"].rsplit("/", 1)[-1]
+            assert client.get(f"/v1/invitations/{token}").status_code == 200
+
+            accept_response = client.post(
+                f"/v1/invitations/{token}/accept",
+                json={
+                    "email": "api@example.com",
+                    "display_name": "API User",
+                    "password": "a long secure password",
+                },
+            )
+            assert accept_response.status_code == 200
+            assert accept_response.json()["role"] == "editor"
+    finally:
+        app.dependency_overrides.clear()
