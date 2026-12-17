@@ -55,14 +55,20 @@ export interface HealthResponse {
 }
 
 export interface LoginRequest {
+  /** @maxLength 320 */
   email: string;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
   password: string;
 }
 
 export interface UserSummary {
   id: string;
+  /** @maxLength 320 */
   email: string;
+  /** @maxLength 120 */
   display_name: string;
 }
 
@@ -99,13 +105,21 @@ export interface SessionContext {
 }
 
 export interface CsrfResponse {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
   csrf_token: string;
 }
 
 export interface Member {
   user: UserSummary;
   role: Role;
-  /** @minItems 1 */
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.maxLength 64
+     */
   acl_roles: string[];
   created_at: string;
   /** @nullable */
@@ -114,18 +128,28 @@ export interface Member {
 
 export interface InvitationPreview {
   workspace: WorkspaceSummary;
+  /** @maxLength 320 */
   email: string;
   role: Role;
-  /** @minItems 1 */
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.maxLength 64
+     */
   acl_roles: string[];
   expires_at: string;
 }
 
 export interface Invitation {
   id: string;
+  /** @maxLength 320 */
   email: string;
   role: Role;
-  /** @minItems 1 */
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.maxLength 64
+     */
   acl_roles: string[];
   expires_at: string;
   created_at: string;
@@ -136,6 +160,7 @@ export type CreatedInvitation = Invitation & {
 };
 
 export interface ListInvitation {
+  /** @maxItems 100 */
   items: Invitation[];
   /** @nullable */
   next_cursor: string | null;
@@ -153,24 +178,34 @@ export const CreateInvitationRequestRole = {
 } as const;
 
 export interface CreateInvitationRequest {
+  /** @maxLength 320 */
   email: string;
   role: CreateInvitationRequestRole;
-  /** @minItems 1 */
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.maxLength 64
+     */
   acl_roles: string[];
 }
 
 export interface AcceptInvitationRequest {
+  /** @maxLength 320 */
   email: string;
   /**
      * @minLength 1
      * @maxLength 120
      */
   display_name: string;
-  /** @minLength 12 */
+  /**
+     * @minLength 12
+     * @maxLength 256
+     */
   password: string;
 }
 
 export interface MemberList {
+  /** @maxItems 100 */
   items: Member[];
   /** @nullable */
   next_cursor: string | null;
@@ -187,7 +222,11 @@ export const UpdateMemberRequestRole = {
 
 export type UpdateMemberRequest = {
   role?: UpdateMemberRequestRole;
-  /** @minItems 1 */
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.maxLength 64
+     */
   acl_roles?: string[];
 } & ({ role: UpdateMemberRequestRole; } | { acl_roles: string[]; });
 
@@ -275,9 +314,19 @@ export type ValidationErrorResponse = ErrorEnvelope;
 export type RateLimitedResponse = ErrorEnvelope;
 
 /**
+ * Request body exceeds the configured maximum size.
+ */
+export type PayloadTooLargeResponse = string;
+
+/**
  * Dependency unavailable.
  */
 export type ServiceUnavailableResponse = ErrorEnvelope;
+
+/**
+ * Unexpected server failure with no implementation details.
+ */
+export type InternalServerErrorResponse = ErrorEnvelope;
 
 export type CsrfTokenParameter = string;
 
@@ -367,10 +416,15 @@ export type getHealthResponse404 = {
   status: 404
 }
 
+export type getHealthResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type getHealthResponseSuccess = (getHealthResponse200) & {
   headers: Headers;
 };
-export type getHealthResponseError = (getHealthResponse404) & {
+export type getHealthResponseError = (getHealthResponse404 | getHealthResponse500) & {
   headers: Headers;
 };
 
@@ -406,11 +460,11 @@ export const getGetHealthQueryKey = () => {
     const queryKey = [
     `/healthz`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getHealth>>, ErrorType<NotFoundResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getHealth>>, ErrorType<NotFoundResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getGetHealthQueryOptions = <TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetHealthQueryOptions = <TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -429,11 +483,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getHealth>>>
-export type GetHealthQueryError = ErrorType<NotFoundResponse>
+export type GetHealthQueryError = ErrorType<NotFoundResponse | InternalServerErrorResponse>
 
 
 /** @summary Check process liveness */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse>>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getHealth>>,
@@ -444,7 +498,7 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /** @summary Check process liveness */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse>>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getHealth>>,
@@ -455,12 +509,12 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /** @summary Check process liveness */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse>>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /** @summary Check process liveness */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse>>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> } {
@@ -488,6 +542,11 @@ export type getReadinessResponse404 = {
   status: 404
 }
 
+export type getReadinessResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type getReadinessResponse503 = {
   data: ServiceUnavailableResponse
   status: 503
@@ -496,7 +555,7 @@ export type getReadinessResponse503 = {
 export type getReadinessResponseSuccess = (getReadinessResponse200) & {
   headers: Headers;
 };
-export type getReadinessResponseError = (getReadinessResponse404 | getReadinessResponse503) & {
+export type getReadinessResponseError = (getReadinessResponse404 | getReadinessResponse500 | getReadinessResponse503) & {
   headers: Headers;
 };
 
@@ -532,11 +591,11 @@ export const getGetReadinessQueryKey = () => {
     const queryKey = [
     `/readyz`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getReadiness>>, ErrorType<NotFoundResponse | ServiceUnavailableResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getReadiness>>, ErrorType<NotFoundResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>;
     }
 
 
-export const getGetReadinessQueryOptions = <TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | ServiceUnavailableResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetReadinessQueryOptions = <TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -555,11 +614,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetReadinessQueryResult = NonNullable<Awaited<ReturnType<typeof getReadiness>>>
-export type GetReadinessQueryError = ErrorType<NotFoundResponse | ServiceUnavailableResponse>
+export type GetReadinessQueryError = ErrorType<NotFoundResponse | InternalServerErrorResponse | ServiceUnavailableResponse>
 
 
 /** @summary Check dependency readiness */
-export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | ServiceUnavailableResponse>>(
+export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getReadiness>>,
@@ -570,7 +629,7 @@ export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadiness>>, TError> }
 /** @summary Check dependency readiness */
-export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | ServiceUnavailableResponse>>(
+export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getReadiness>>,
@@ -581,12 +640,12 @@ export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadiness>>, TError> }
 /** @summary Check dependency readiness */
-export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | ServiceUnavailableResponse>>(
+export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadiness>>, TError> }
 /** @summary Check dependency readiness */
-export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | ServiceUnavailableResponse>>(
+export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ErrorType<NotFoundResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadiness>>, TError> } {
@@ -614,6 +673,11 @@ export type loginResponse401 = {
   status: 401
 }
 
+export type loginResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
 export type loginResponse422 = {
   data: ValidationErrorResponse
   status: 422
@@ -624,10 +688,15 @@ export type loginResponse429 = {
   status: 429
 }
 
+export type loginResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type loginResponseSuccess = (loginResponse200) & {
   headers: Headers;
 };
-export type loginResponseError = (loginResponse401 | loginResponse422 | loginResponse429) & {
+export type loginResponseError = (loginResponse401 | loginResponse413 | loginResponse422 | loginResponse429 | loginResponse500) & {
   headers: Headers;
 };
 
@@ -661,7 +730,7 @@ export const login = async (loginRequest: LoginRequest, options?: Parameters<typ
 
 export const getLoginMutationKey = () => ['login'] as const;
 
-export const getLoginMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | RateLimitedResponse>,
+export const getLoginMutationOptions = <TError = ErrorType<UnauthenticatedResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof login>>, TError,LoginMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof login>>, TError,LoginMutationVariables, TContext> => {
 
@@ -690,11 +759,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type LoginMutationResult = NonNullable<Awaited<ReturnType<typeof login>>>
     export type LoginMutationBody = BodyType<LoginRequest>
-    export type LoginMutationError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | RateLimitedResponse>
+    export type LoginMutationError = ErrorType<UnauthenticatedResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>
     export type LoginMutationVariables = {data: BodyType<LoginRequest>}
 
     /** @summary Start a console session */
-export const useLogin = <TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | RateLimitedResponse>,
+export const useLogin = <TError = ErrorType<UnauthenticatedResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof login>>, TError,LoginMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof login>>,
@@ -720,10 +789,15 @@ export type logoutResponse403 = {
   status: 403
 }
 
+export type logoutResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type logoutResponseSuccess = (logoutResponse204) & {
   headers: Headers;
 };
-export type logoutResponseError = (logoutResponse401 | logoutResponse403) & {
+export type logoutResponseError = (logoutResponse401 | logoutResponse403 | logoutResponse500) & {
   headers: Headers;
 };
 
@@ -757,7 +831,7 @@ export const logout = async ( options?: Parameters<typeof customInstance>[1]): P
 
 export const getLogoutMutationKey = () => ['logout'] as const;
 
-export const getLogoutMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>,
+export const getLogoutMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext> => {
 
@@ -786,11 +860,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type LogoutMutationResult = NonNullable<Awaited<ReturnType<typeof logout>>>
 
-    export type LogoutMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>
+    export type LogoutMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>
 
 
     /** @summary End the current console session */
-export const useLogout = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>,
+export const useLogout = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof logout>>,
@@ -811,10 +885,15 @@ export type getSessionResponse401 = {
   status: 401
 }
 
+export type getSessionResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type getSessionResponseSuccess = (getSessionResponse200) & {
   headers: Headers;
 };
-export type getSessionResponseError = (getSessionResponse401) & {
+export type getSessionResponseError = (getSessionResponse401 | getSessionResponse500) & {
   headers: Headers;
 };
 
@@ -850,11 +929,11 @@ export const getGetSessionQueryKey = () => {
     const queryKey = [
     `/v1/auth/session`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getSession>>, ErrorType<UnauthenticatedResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getSession>>, ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getGetSessionQueryOptions = <TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetSessionQueryOptions = <TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -873,11 +952,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetSessionQueryResult = NonNullable<Awaited<ReturnType<typeof getSession>>>
-export type GetSessionQueryError = ErrorType<UnauthenticatedResponse>
+export type GetSessionQueryError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>
 
 
 /** @summary Get the current session context */
-export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getSession>>,
@@ -888,7 +967,7 @@ export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TE
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSession>>, TError> }
 /** @summary Get the current session context */
-export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getSession>>,
@@ -899,12 +978,12 @@ export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TE
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSession>>, TError> }
 /** @summary Get the current session context */
-export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSession>>, TError> }
 /** @summary Get the current session context */
-export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSession>>, TError> } {
@@ -932,10 +1011,15 @@ export type getCsrfTokenResponse401 = {
   status: 401
 }
 
+export type getCsrfTokenResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type getCsrfTokenResponseSuccess = (getCsrfTokenResponse200) & {
   headers: Headers;
 };
-export type getCsrfTokenResponseError = (getCsrfTokenResponse401) & {
+export type getCsrfTokenResponseError = (getCsrfTokenResponse401 | getCsrfTokenResponse500) & {
   headers: Headers;
 };
 
@@ -971,11 +1055,11 @@ export const getGetCsrfTokenQueryKey = () => {
     const queryKey = [
     `/v1/auth/csrf`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getCsrfToken>>, ErrorType<UnauthenticatedResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getCsrfToken>>, ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getGetCsrfTokenQueryOptions = <TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetCsrfTokenQueryOptions = <TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -994,11 +1078,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetCsrfTokenQueryResult = NonNullable<Awaited<ReturnType<typeof getCsrfToken>>>
-export type GetCsrfTokenQueryError = ErrorType<UnauthenticatedResponse>
+export type GetCsrfTokenQueryError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>
 
 
 /** @summary Issue a CSRF token for the current session */
-export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getCsrfToken>>,
@@ -1009,7 +1093,7 @@ export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCsrfToken>>, TError> }
 /** @summary Issue a CSRF token for the current session */
-export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getCsrfToken>>,
@@ -1020,12 +1104,12 @@ export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCsrfToken>>, TError> }
 /** @summary Issue a CSRF token for the current session */
-export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCsrfToken>>, TError> }
 /** @summary Issue a CSRF token for the current session */
-export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCsrfToken>>, TError> } {
@@ -1058,10 +1142,15 @@ export type previewInvitationResponse410 = {
   status: 410
 }
 
+export type previewInvitationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type previewInvitationResponseSuccess = (previewInvitationResponse200) & {
   headers: Headers;
 };
-export type previewInvitationResponseError = (previewInvitationResponse404 | previewInvitationResponse410) & {
+export type previewInvitationResponseError = (previewInvitationResponse404 | previewInvitationResponse410 | previewInvitationResponse500) & {
   headers: Headers;
 };
 
@@ -1098,11 +1187,11 @@ export const getPreviewInvitationQueryKey = (identifier: string,) => {
     const queryKey = [
     `/v1/invitations/${identifier}`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof previewInvitation>>, ErrorType<NotFoundResponse | GoneResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof previewInvitation>>, ErrorType<NotFoundResponse | GoneResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getPreviewInvitationQueryOptions = <TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse>>(identifier: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewInvitation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getPreviewInvitationQueryOptions = <TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse | InternalServerErrorResponse>>(identifier: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewInvitation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -1121,14 +1210,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type PreviewInvitationQueryResult = NonNullable<Awaited<ReturnType<typeof previewInvitation>>>
-export type PreviewInvitationQueryError = ErrorType<NotFoundResponse | GoneResponse>
+export type PreviewInvitationQueryError = ErrorType<NotFoundResponse | GoneResponse | InternalServerErrorResponse>
 
 
 /**
  * For GET, identifier is the invitation token. Invalid tokens return a generic not-found or gone response.
  * @summary Preview an invitation token
  */
-export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse>>(
+export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse | InternalServerErrorResponse>>(
  identifier: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewInvitation>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof previewInvitation>>,
@@ -1142,7 +1231,7 @@ export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewIn
  * For GET, identifier is the invitation token. Invalid tokens return a generic not-found or gone response.
  * @summary Preview an invitation token
  */
-export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse>>(
+export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse | InternalServerErrorResponse>>(
  identifier: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewInvitation>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof previewInvitation>>,
@@ -1156,7 +1245,7 @@ export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewIn
  * For GET, identifier is the invitation token. Invalid tokens return a generic not-found or gone response.
  * @summary Preview an invitation token
  */
-export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse>>(
+export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse | InternalServerErrorResponse>>(
  identifier: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewInvitation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewInvitation>>, TError> }
@@ -1164,7 +1253,7 @@ export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewIn
  * For GET, identifier is the invitation token. Invalid tokens return a generic not-found or gone response.
  * @summary Preview an invitation token
  */
-export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse>>(
+export function usePreviewInvitation<TData = Awaited<ReturnType<typeof previewInvitation>>, TError = ErrorType<NotFoundResponse | GoneResponse | InternalServerErrorResponse>>(
  identifier: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewInvitation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewInvitation>>, TError> } {
@@ -1202,10 +1291,15 @@ export type revokeInvitationResponse404 = {
   status: 404
 }
 
+export type revokeInvitationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type revokeInvitationResponseSuccess = (revokeInvitationResponse204) & {
   headers: Headers;
 };
-export type revokeInvitationResponseError = (revokeInvitationResponse401 | revokeInvitationResponse403 | revokeInvitationResponse404) & {
+export type revokeInvitationResponseError = (revokeInvitationResponse401 | revokeInvitationResponse403 | revokeInvitationResponse404 | revokeInvitationResponse500) & {
   headers: Headers;
 };
 
@@ -1240,7 +1334,7 @@ export const revokeInvitation = async (identifier: string, options?: Parameters<
 
 export const getRevokeInvitationMutationKey = () => ['revokeInvitation'] as const;
 
-export const getRevokeInvitationMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>,
+export const getRevokeInvitationMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeInvitation>>, TError,RevokeInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof revokeInvitation>>, TError,RevokeInvitationMutationVariables, TContext> => {
 
@@ -1269,14 +1363,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type RevokeInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof revokeInvitation>>>
 
-    export type RevokeInvitationMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>
+    export type RevokeInvitationMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>
     export type RevokeInvitationMutationVariables = {identifier: string}
 
     /**
  * For DELETE, identifier is the invitation UUID.
  * @summary Revoke a pending invitation
  */
-export const useRevokeInvitation = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>,
+export const useRevokeInvitation = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeInvitation>>, TError,RevokeInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof revokeInvitation>>,
@@ -1312,15 +1406,25 @@ export type acceptInvitationResponse410 = {
   status: 410
 }
 
+export type acceptInvitationResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
 export type acceptInvitationResponse422 = {
   data: ValidationErrorResponse
   status: 422
 }
 
+export type acceptInvitationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type acceptInvitationResponseSuccess = (acceptInvitationResponse200) & {
   headers: Headers;
 };
-export type acceptInvitationResponseError = (acceptInvitationResponse403 | acceptInvitationResponse404 | acceptInvitationResponse409 | acceptInvitationResponse410 | acceptInvitationResponse422) & {
+export type acceptInvitationResponseError = (acceptInvitationResponse403 | acceptInvitationResponse404 | acceptInvitationResponse409 | acceptInvitationResponse410 | acceptInvitationResponse413 | acceptInvitationResponse422 | acceptInvitationResponse500) & {
   headers: Headers;
 };
 
@@ -1355,7 +1459,7 @@ export const acceptInvitation = async (token: string,
 
 export const getAcceptInvitationMutationKey = () => ['acceptInvitation'] as const;
 
-export const getAcceptInvitationMutationOptions = <TError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | GoneResponse | ValidationErrorResponse>,
+export const getAcceptInvitationMutationOptions = <TError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | GoneResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptInvitation>>, TError,AcceptInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof acceptInvitation>>, TError,AcceptInvitationMutationVariables, TContext> => {
 
@@ -1384,11 +1488,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type AcceptInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof acceptInvitation>>>
     export type AcceptInvitationMutationBody = BodyType<AcceptInvitationRequest>
-    export type AcceptInvitationMutationError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | GoneResponse | ValidationErrorResponse>
+    export type AcceptInvitationMutationError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | GoneResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>
     export type AcceptInvitationMutationVariables = {token: string;data: BodyType<AcceptInvitationRequest>}
 
     /** @summary Accept an invitation and create a session */
-export const useAcceptInvitation = <TError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | GoneResponse | ValidationErrorResponse>,
+export const useAcceptInvitation = <TError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | GoneResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptInvitation>>, TError,AcceptInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof acceptInvitation>>,
@@ -1414,10 +1518,15 @@ export type listInvitationsResponse403 = {
   status: 403
 }
 
+export type listInvitationsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type listInvitationsResponseSuccess = (listInvitationsResponse200) & {
   headers: Headers;
 };
-export type listInvitationsResponseError = (listInvitationsResponse401 | listInvitationsResponse403) & {
+export type listInvitationsResponseError = (listInvitationsResponse401 | listInvitationsResponse403 | listInvitationsResponse500) & {
   headers: Headers;
 };
 
@@ -1460,11 +1569,11 @@ export const getListInvitationsQueryKey = (params?: ListInvitationsParams,) => {
     const queryKey = [
     `/v1/invitations`, ...(params ? [params] : [])
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listInvitations>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listInvitations>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getListInvitationsQueryOptions = <TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(params?: ListInvitationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getListInvitationsQueryOptions = <TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(params?: ListInvitationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -1483,11 +1592,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListInvitationsQueryResult = NonNullable<Awaited<ReturnType<typeof listInvitations>>>
-export type ListInvitationsQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>
+export type ListInvitationsQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>
 
 
 /** @summary List pending invitations */
-export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params: undefined |  ListInvitationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listInvitations>>,
@@ -1498,7 +1607,7 @@ export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitat
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError> }
 /** @summary List pending invitations */
-export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListInvitationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listInvitations>>,
@@ -1509,12 +1618,12 @@ export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitat
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError> }
 /** @summary List pending invitations */
-export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListInvitationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError> }
 /** @summary List pending invitations */
-export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListInvitations<TData = Awaited<ReturnType<typeof listInvitations>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListInvitationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError> } {
@@ -1552,15 +1661,25 @@ export type createInvitationResponse409 = {
   status: 409
 }
 
+export type createInvitationResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
 export type createInvitationResponse422 = {
   data: ValidationErrorResponse
   status: 422
 }
 
+export type createInvitationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type createInvitationResponseSuccess = (createInvitationResponse201) & {
   headers: Headers;
 };
-export type createInvitationResponseError = (createInvitationResponse401 | createInvitationResponse403 | createInvitationResponse409 | createInvitationResponse422) & {
+export type createInvitationResponseError = (createInvitationResponse401 | createInvitationResponse403 | createInvitationResponse409 | createInvitationResponse413 | createInvitationResponse422 | createInvitationResponse500) & {
   headers: Headers;
 };
 
@@ -1594,7 +1713,7 @@ export const createInvitation = async (createInvitationRequest: CreateInvitation
 
 export const getCreateInvitationMutationKey = () => ['createInvitation'] as const;
 
-export const getCreateInvitationMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | ValidationErrorResponse>,
+export const getCreateInvitationMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createInvitation>>, TError,CreateInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createInvitation>>, TError,CreateInvitationMutationVariables, TContext> => {
 
@@ -1623,11 +1742,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof createInvitation>>>
     export type CreateInvitationMutationBody = BodyType<CreateInvitationRequest>
-    export type CreateInvitationMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | ValidationErrorResponse>
+    export type CreateInvitationMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>
     export type CreateInvitationMutationVariables = {data: BodyType<CreateInvitationRequest>}
 
     /** @summary Create a one-time invitation */
-export const useCreateInvitation = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | ValidationErrorResponse>,
+export const useCreateInvitation = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createInvitation>>, TError,CreateInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createInvitation>>,
@@ -1648,10 +1767,15 @@ export type getWorkspaceResponse401 = {
   status: 401
 }
 
+export type getWorkspaceResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type getWorkspaceResponseSuccess = (getWorkspaceResponse200) & {
   headers: Headers;
 };
-export type getWorkspaceResponseError = (getWorkspaceResponse401) & {
+export type getWorkspaceResponseError = (getWorkspaceResponse401 | getWorkspaceResponse500) & {
   headers: Headers;
 };
 
@@ -1687,11 +1811,11 @@ export const getGetWorkspaceQueryKey = () => {
     const queryKey = [
     `/v1/workspace`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getWorkspace>>, ErrorType<UnauthenticatedResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getWorkspace>>, ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getGetWorkspaceQueryOptions = <TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspace>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetWorkspaceQueryOptions = <TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspace>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -1710,11 +1834,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetWorkspaceQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkspace>>>
-export type GetWorkspaceQueryError = ErrorType<UnauthenticatedResponse>
+export type GetWorkspaceQueryError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>
 
 
 /** @summary Get the current workspace */
-export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspace>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWorkspace>>,
@@ -1725,7 +1849,7 @@ export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspace>>, TError> }
 /** @summary Get the current workspace */
-export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspace>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWorkspace>>,
@@ -1736,12 +1860,12 @@ export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspace>>, TError> }
 /** @summary Get the current workspace */
-export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspace>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspace>>, TError> }
 /** @summary Get the current workspace */
-export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspace>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspace>>, TError> } {
@@ -1774,10 +1898,15 @@ export type listMembersResponse403 = {
   status: 403
 }
 
+export type listMembersResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type listMembersResponseSuccess = (listMembersResponse200) & {
   headers: Headers;
 };
-export type listMembersResponseError = (listMembersResponse401 | listMembersResponse403) & {
+export type listMembersResponseError = (listMembersResponse401 | listMembersResponse403 | listMembersResponse500) & {
   headers: Headers;
 };
 
@@ -1820,11 +1949,11 @@ export const getListMembersQueryKey = (params?: ListMembersParams,) => {
     const queryKey = [
     `/v1/members`, ...(params ? [params] : [])
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listMembers>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listMembers>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getListMembersQueryOptions = <TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(params?: ListMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMembers>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getListMembersQueryOptions = <TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(params?: ListMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMembers>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -1843,11 +1972,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListMembersQueryResult = NonNullable<Awaited<ReturnType<typeof listMembers>>>
-export type ListMembersQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>
+export type ListMembersQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>
 
 
 /** @summary List workspace members */
-export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params: undefined |  ListMembersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMembers>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listMembers>>,
@@ -1858,7 +1987,7 @@ export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMembers>>, TError> }
 /** @summary List workspace members */
-export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMembers>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listMembers>>,
@@ -1869,12 +1998,12 @@ export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMembers>>, TError> }
 /** @summary List workspace members */
-export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMembers>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMembers>>, TError> }
 /** @summary List workspace members */
-export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMembers>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMembers>>, TError> } {
@@ -1917,15 +2046,25 @@ export type updateMemberResponse409 = {
   status: 409
 }
 
+export type updateMemberResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
 export type updateMemberResponse422 = {
   data: ValidationErrorResponse
   status: 422
 }
 
+export type updateMemberResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type updateMemberResponseSuccess = (updateMemberResponse200) & {
   headers: Headers;
 };
-export type updateMemberResponseError = (updateMemberResponse401 | updateMemberResponse403 | updateMemberResponse404 | updateMemberResponse409 | updateMemberResponse422) & {
+export type updateMemberResponseError = (updateMemberResponse401 | updateMemberResponse403 | updateMemberResponse404 | updateMemberResponse409 | updateMemberResponse413 | updateMemberResponse422 | updateMemberResponse500) & {
   headers: Headers;
 };
 
@@ -1960,7 +2099,7 @@ export const updateMember = async (userId: string,
 
 export const getUpdateMemberMutationKey = () => ['updateMember'] as const;
 
-export const getUpdateMemberMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse>,
+export const getUpdateMemberMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMember>>, TError,UpdateMemberMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateMember>>, TError,UpdateMemberMutationVariables, TContext> => {
 
@@ -1989,11 +2128,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateMemberMutationResult = NonNullable<Awaited<ReturnType<typeof updateMember>>>
     export type UpdateMemberMutationBody = BodyType<UpdateMemberRequest>
-    export type UpdateMemberMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse>
+    export type UpdateMemberMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>
     export type UpdateMemberMutationVariables = {userId: string;data: BodyType<UpdateMemberRequest>}
 
     /** @summary Update a member role or ACL labels */
-export const useUpdateMember = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse>,
+export const useUpdateMember = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMember>>, TError,UpdateMemberMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof updateMember>>,
@@ -2029,10 +2168,15 @@ export type removeMemberResponse409 = {
   status: 409
 }
 
+export type removeMemberResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type removeMemberResponseSuccess = (removeMemberResponse204) & {
   headers: Headers;
 };
-export type removeMemberResponseError = (removeMemberResponse401 | removeMemberResponse403 | removeMemberResponse404 | removeMemberResponse409) & {
+export type removeMemberResponseError = (removeMemberResponse401 | removeMemberResponse403 | removeMemberResponse404 | removeMemberResponse409 | removeMemberResponse500) & {
   headers: Headers;
 };
 
@@ -2066,7 +2210,7 @@ export const removeMember = async (userId: string, options?: Parameters<typeof c
 
 export const getRemoveMemberMutationKey = () => ['removeMember'] as const;
 
-export const getRemoveMemberMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+export const getRemoveMemberMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeMember>>, TError,RemoveMemberMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof removeMember>>, TError,RemoveMemberMutationVariables, TContext> => {
 
@@ -2095,11 +2239,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type RemoveMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeMember>>>
 
-    export type RemoveMemberMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+    export type RemoveMemberMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | InternalServerErrorResponse>
     export type RemoveMemberMutationVariables = {userId: string}
 
     /** @summary Remove a workspace member */
-export const useRemoveMember = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+export const useRemoveMember = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeMember>>, TError,RemoveMemberMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof removeMember>>,
@@ -2120,10 +2264,15 @@ export type listAclLabelsResponse401 = {
   status: 401
 }
 
+export type listAclLabelsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type listAclLabelsResponseSuccess = (listAclLabelsResponse200) & {
   headers: Headers;
 };
-export type listAclLabelsResponseError = (listAclLabelsResponse401) & {
+export type listAclLabelsResponseError = (listAclLabelsResponse401 | listAclLabelsResponse500) & {
   headers: Headers;
 };
 
@@ -2159,11 +2308,11 @@ export const getListAclLabelsQueryKey = () => {
     const queryKey = [
     `/v1/acl-labels`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAclLabels>>, ErrorType<UnauthenticatedResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAclLabels>>, ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getListAclLabelsQueryOptions = <TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAclLabels>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getListAclLabelsQueryOptions = <TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAclLabels>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -2182,11 +2331,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListAclLabelsQueryResult = NonNullable<Awaited<ReturnType<typeof listAclLabels>>>
-export type ListAclLabelsQueryError = ErrorType<UnauthenticatedResponse>
+export type ListAclLabelsQueryError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>
 
 
 /** @summary List workspace ACL labels */
-export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAclLabels>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listAclLabels>>,
@@ -2197,7 +2346,7 @@ export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAclLabels>>, TError> }
 /** @summary List workspace ACL labels */
-export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAclLabels>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listAclLabels>>,
@@ -2208,12 +2357,12 @@ export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAclLabels>>, TError> }
 /** @summary List workspace ACL labels */
-export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAclLabels>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAclLabels>>, TError> }
 /** @summary List workspace ACL labels */
-export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse>>(
+export function useListAclLabels<TData = Awaited<ReturnType<typeof listAclLabels>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAclLabels>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAclLabels>>, TError> } {
@@ -2251,15 +2400,25 @@ export type createAclLabelResponse409 = {
   status: 409
 }
 
+export type createAclLabelResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
 export type createAclLabelResponse422 = {
   data: ValidationErrorResponse
   status: 422
 }
 
+export type createAclLabelResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type createAclLabelResponseSuccess = (createAclLabelResponse201) & {
   headers: Headers;
 };
-export type createAclLabelResponseError = (createAclLabelResponse401 | createAclLabelResponse403 | createAclLabelResponse409 | createAclLabelResponse422) & {
+export type createAclLabelResponseError = (createAclLabelResponse401 | createAclLabelResponse403 | createAclLabelResponse409 | createAclLabelResponse413 | createAclLabelResponse422 | createAclLabelResponse500) & {
   headers: Headers;
 };
 
@@ -2293,7 +2452,7 @@ export const createAclLabel = async (createAclLabelRequest: CreateAclLabelReques
 
 export const getCreateAclLabelMutationKey = () => ['createAclLabel'] as const;
 
-export const getCreateAclLabelMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | ValidationErrorResponse>,
+export const getCreateAclLabelMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAclLabel>>, TError,CreateAclLabelMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createAclLabel>>, TError,CreateAclLabelMutationVariables, TContext> => {
 
@@ -2322,11 +2481,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateAclLabelMutationResult = NonNullable<Awaited<ReturnType<typeof createAclLabel>>>
     export type CreateAclLabelMutationBody = BodyType<CreateAclLabelRequest>
-    export type CreateAclLabelMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | ValidationErrorResponse>
+    export type CreateAclLabelMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>
     export type CreateAclLabelMutationVariables = {data: BodyType<CreateAclLabelRequest>}
 
     /** @summary Create a workspace ACL label */
-export const useCreateAclLabel = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | ValidationErrorResponse>,
+export const useCreateAclLabel = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAclLabel>>, TError,CreateAclLabelMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createAclLabel>>,
@@ -2352,10 +2511,15 @@ export type listAuditEventsResponse403 = {
   status: 403
 }
 
+export type listAuditEventsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
 export type listAuditEventsResponseSuccess = (listAuditEventsResponse200) & {
   headers: Headers;
 };
-export type listAuditEventsResponseError = (listAuditEventsResponse401 | listAuditEventsResponse403) & {
+export type listAuditEventsResponseError = (listAuditEventsResponse401 | listAuditEventsResponse403 | listAuditEventsResponse500) & {
   headers: Headers;
 };
 
@@ -2398,11 +2562,11 @@ export const getListAuditEventsQueryKey = (params?: ListAuditEventsParams,) => {
     const queryKey = [
     `/v1/audit-events`, ...(params ? [params] : [])
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAuditEvents>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAuditEvents>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getListAuditEventsQueryOptions = <TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(params?: ListAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getListAuditEventsQueryOptions = <TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(params?: ListAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -2421,11 +2585,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListAuditEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listAuditEvents>>>
-export type ListAuditEventsQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>
+export type ListAuditEventsQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>
 
 
 /** @summary List tenant-scoped audit events */
-export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params: undefined |  ListAuditEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listAuditEvents>>,
@@ -2436,7 +2600,7 @@ export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEv
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEvents>>, TError> }
 /** @summary List tenant-scoped audit events */
-export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listAuditEvents>>,
@@ -2447,12 +2611,12 @@ export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEv
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEvents>>, TError> }
 /** @summary List tenant-scoped audit events */
-export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEvents>>, TError> }
 /** @summary List tenant-scoped audit events */
-export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse>>(
+export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
  params?: ListAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEvents>>, TError> } {

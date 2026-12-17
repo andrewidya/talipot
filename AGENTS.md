@@ -47,6 +47,18 @@ Never hand-edit those two generated files. Update the OpenAPI spec and regenerat
 - On `git commit`, hooks run Ruff lint+format on `backend/`, and ESLint+tsc on `frontend/`.
 - Ruff config lives in `backend/pyproject.toml` (`[tool.ruff]`); hooks in `.pre-commit-config.yaml`.
 
+## Code Quality & Readability
+- Keep functions focused on one responsibility; prefer extracting helpers when a function mixes validation, persistence, authorization, and response construction.
+- Prefer functions below 40 lines and React components below 120 lines. These are refactoring signals, not reasons to create arbitrary abstractions.
+- Avoid nested ternaries, deeply nested control flow, and inline callbacks containing more than one meaningful operation.
+- Use domain-specific names. Boolean names should use `is_`, `has_`, `can_`, or `should_`; avoid ambiguous names such as `data`, `item`, or `value` when the domain name is available.
+- Use comments and docstrings to explain security, transaction, concurrency, or compatibility decisions. Do not comment obvious assignments or restate the code.
+- Keep public service functions and endpoint handlers easy to scan: validate inputs, authorize, perform the operation, record required audit data, and return the result in that order.
+- Use named prop types and named event handlers for non-trivial React components. Format multi-prop JSX and conditional rendering across multiple lines.
+- Use generated API types and hooks instead of duplicate client interfaces or manual transport code. Generated API files and shadcn UI primitives are formatter/lint exceptions, not manual edit targets.
+- New tests should describe observable behavior, use Arrange/Act/Assert structure, and avoid hiding the behavior under excessive fixture setup.
+- Readability checks are enforced by Ruff, ESLint, TypeScript, Prettier, and pre-commit; warnings identify refactoring debt while correctness/security errors remain blocking.
+
 ## Security & Code Review Policy
 - Treat authentication, authorization, tenant isolation, secrets, user-controlled content, file uploads, public endpoints, and database migrations as security-sensitive changes.
 - MUST enforce tenant isolation and RBAC at the database query boundary; UI checks are not authorization.

@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+import logging
 from datetime import datetime
 from ipaddress import ip_address
 from typing import Any
@@ -12,6 +13,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.rbac import Principal, require_role
 from app.models.audit_event import AuditEvent
+
+logger = logging.getLogger("rag_brain.audit")
 
 SENSITIVE_KEYS = {
     "authorization",
@@ -79,8 +82,16 @@ def record_event(
         user_agent=user_agent,
         event_metadata=redact_metadata(metadata or {}),
     )
-    db.add(event)
-    db.flush()
+    try:
+        db.add(event)
+        db.flush()
+    except Exception:
+        logger.warning(
+            "audit write failed request_id=%s action=%s",
+            request_id,
+            action,
+        )
+        raise
     return event
 
 

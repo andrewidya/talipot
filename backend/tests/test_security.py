@@ -40,6 +40,17 @@ def test_email_normalization_and_rate_limit() -> None:
     assert limiter.retry_after(key) is None
 
 
+def test_rate_limiter_evicts_oldest_keys() -> None:
+    limiter = LoginRateLimiter(attempts=2, window_seconds=60, max_keys=2)
+
+    limiter.record_failure(["first"])
+    limiter.record_failure(["second"])
+    limiter.record_failure(["third"])
+
+    assert len(limiter._failures) == 2
+    assert "first" not in limiter._failures
+
+
 def test_app_error_has_stable_fields() -> None:
     error = AppError("forbidden", "Denied", 403)
 
@@ -54,4 +65,25 @@ def test_request_id_accepts_safe_values_and_replaces_invalid_values() -> None:
 
 
 def test_production_always_uses_secure_cookies() -> None:
-    assert Settings(app_env="production", cookie_secure=False).effective_cookie_secure
+    settings = Settings(
+        app_env="production",
+        app_base_url="https://console.example.com",
+        api_base_url="https://api.example.com",
+        database_url="postgresql+psycopg://app:secret@db.example.com/rag_brain",
+        session_secret="a" * 32,
+        cookie_secure=False,
+        cors_origins="https://console.example.com",
+    )
+    assert settings.effective_cookie_secure
+    settings.validate_production()
+
+
+def test_production_configuration_rejects_development_defaults() -> None:
+    settings = Settings(app_env="production")
+
+    try:
+        settings.validate_production()
+    except ValueError as error:
+        assert "Invalid production configuration" in str(error)
+    else:
+        raise AssertionError("production defaults must fail closed")

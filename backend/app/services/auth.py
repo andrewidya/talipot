@@ -12,6 +12,7 @@ from app.core.rate_limit import LoginRateLimiter
 from app.core.rbac import Principal
 from app.core.security import (
     generate_secret,
+    hash_password,
     hash_secret,
     normalize_email,
     verify_password,
@@ -20,6 +21,8 @@ from app.models.membership import Membership
 from app.models.session import SessionRecord
 from app.models.tenant import Tenant
 from app.models.user import User
+
+DUMMY_PASSWORD_HASH = hash_password("dummy-login-password-that-is-never-valid")
 
 
 @dataclass(frozen=True)
@@ -78,11 +81,11 @@ def login(
             .limit(1)
         )
 
-    if (
-        user is None
-        or membership is None
-        or not verify_password(user.password_hash, password)
-    ):
+    if user is None:
+        verify_password(DUMMY_PASSWORD_HASH, password)
+        limiter.record_failure(keys)
+        raise AppError("unauthenticated", "Invalid email or password.", 401)
+    if membership is None or not verify_password(user.password_hash, password):
         limiter.record_failure(keys)
         raise AppError("unauthenticated", "Invalid email or password.", 401)
 
@@ -180,10 +183,13 @@ def get_authenticated_session(
         db.flush()
         raise AppError("unauthenticated", "Your session has expired.", 401)
 
-    session.last_seen_at = current
-    session.idle_expires_at = current + timedelta(
-        hours=session_settings.session_idle_hours
-    )
+    heartbeat = timedelta(minutes=session_settings.session_heartbeat_minutes)
+    if current - session.last_seen_at >= heartbeat:
+        session.last_seen_at = current
+        session.idle_expires_at = current + timedelta(
+            hours=session_settings.session_idle_hours
+        )
+        db.commit()
     user = db.get(User, session.user_id)
     tenant = db.get(Tenant, session.tenant_id)
     membership = db.scalar(

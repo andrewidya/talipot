@@ -36,17 +36,19 @@ def _member_schema(membership) -> Member:
 
 @router.get("", response_model=MemberList)
 def list_endpoint(
-    limit: int = 100,
+    limit: int = 20,
+    cursor: str | None = None,
     authenticated: AuthenticatedSession = Depends(get_current_auth),
     db: Session = Depends(get_db),
 ) -> MemberList:
-    memberships = list_members(
+    memberships, next_cursor = list_members(
         db,
         principal=authenticated.principal,
         limit=min(max(limit, 1), 100),
+        cursor=cursor,
     )
     return MemberList(
-        items=[_member_schema(item) for item in memberships], next_cursor=None
+        items=[_member_schema(item) for item in memberships], next_cursor=next_cursor
     )
 
 
@@ -69,19 +71,30 @@ def update_endpoint(
         role=payload.role.value if payload.role is not None else None,
         acl_roles=payload.acl_roles,
     )
+    normalized_acl_roles = (
+        [str(getattr(label, "root", label)) for label in payload.acl_roles]
+        if payload.acl_roles is not None
+        else None
+    )
     record_event(
         db,
         tenant_id=authenticated.tenant.id,
         actor_type="user",
         actor_id=str(authenticated.user.id),
-        action="member.access_changed",
+        action=(
+            "member.access_changed"
+            if payload.role is not None and payload.acl_roles is not None
+            else "member.role_changed"
+            if payload.role is not None
+            else "member.acl_changed"
+        ),
         result="ok",
         request_id=getattr(request.state, "request_id", "req_unknown"),
         resource_type="user",
         resource_id=user_id,
         metadata={
             "role": payload.role.value if payload.role else None,
-            "acl_roles": payload.acl_roles,
+            "acl_roles": normalized_acl_roles,
         },
     )
     db.commit()

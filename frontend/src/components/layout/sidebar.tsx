@@ -23,7 +23,9 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       )}
     >
       <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-3">
-        {!collapsed && <span className="font-semibold tracking-tight text-sidebar-foreground">RAG Brain</span>}
+        {!collapsed && (
+          <span className="font-semibold tracking-tight text-sidebar-foreground">RAG Brain</span>
+        )}
         <Button
           variant="ghost"
           size="icon-sm"

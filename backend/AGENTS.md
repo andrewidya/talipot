@@ -23,6 +23,13 @@
 - **Decoupled Services:** Keep all parsing, chunking, ingestion, and retrieval logic inside `app/services/`. Services must NOT import `fastapi` (`HTTPException`, `Request`, `UploadFile`).
 - **Verification:** Every new service or endpoint MUST include `pytest` tests in `tests/` covering happy paths, RBAC isolation (unauthorized role returns empty), and empty-result edge cases. Run `uv run pytest` before completing any task.
 
+## 4.1 Code Quality & Readability
+- Apply the repository-wide readability rules in the root `AGENTS.md`.
+- Keep service and endpoint functions focused; extract helpers when validation, authorization, persistence, audit, and response construction become difficult to scan together.
+- Prefer domain-specific names over generic names such as `data`, `item`, or `value`.
+- Keep security, transaction, concurrency, and compatibility comments brief and explain the reason for the decision.
+- Keep Ruff complexity checks passing; a function above the configured complexity threshold is a refactoring signal.
+
 ## 5. Security Rules
 - **Tenant Isolation:** Every protected query MUST scope results by `tenant_id`; retrieval MUST apply role/ACL filters in SQL before ranking or fetching results.
 - **Authorization:** Enforce role, ownership, and object-level authorization in backend services or dependencies. Never rely on frontend visibility checks.

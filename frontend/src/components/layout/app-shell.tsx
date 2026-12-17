@@ -19,7 +19,10 @@ export function AppShell({ children }: PropsWithChildren) {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <a href="#main-content" className="sr-only z-50 rounded-md bg-background p-3 text-sm text-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-md bg-background p-3 text-sm text-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+      >
         Skip to main content
       </a>
       <Sidebar collapsed={collapsed} onToggle={toggle} />

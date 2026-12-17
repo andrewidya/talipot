@@ -46,6 +46,7 @@ select = [
     "UP",  # pyupgrade
     "B",   # flake8-bugbear
     "C4",  # flake8-comprehensions
+    "C901", # mccabe complexity
     "SIM", # flake8-simplify
     "RUF", # ruff-specific rules
 ]
@@ -55,6 +56,9 @@ extend-ignore = [
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
 
 [tool.ruff.format]
 quote-style = "double"

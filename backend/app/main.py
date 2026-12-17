@@ -22,7 +22,9 @@ async def lifespan(_: FastAPI):
 
 
 settings = get_settings()
+settings.validate_production()
 logger = logging.getLogger("rag_brain.access")
+logging.getLogger("uvicorn.access").disabled = True
 app = FastAPI(title="RAG Brain API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
@@ -35,14 +37,22 @@ app.include_router(health_router)
 app.include_router(api_router, prefix="/v1")
 
 
+def log_audit_failure(request_id: str) -> None:
+    logger.warning("authorization denial audit write failed request_id=%s", request_id)
+
+
 @app.middleware("http")
 async def add_request_id(request: Request, call_next):
     request_id = resolve_request_id(request.headers.get(REQUEST_ID_HEADER))
     request.state.request_id = request_id
     response = await call_next(request)
     response.headers[REQUEST_ID_HEADER] = request_id
-    if request.url.path.startswith(("/v1/auth/", "/v1/audit-events")):
+    if request.url.path.startswith(
+        ("/v1/auth/", "/v1/audit-events", "/v1/invitations")
+    ):
         response.headers["Cache-Control"] = "no-store"
+    if request.url.path.startswith("/v1/invitations"):
+        response.headers["Referrer-Policy"] = "no-referrer"
     logger.info(
         "%s %s %s request_id=%s",
         request.method,
@@ -78,7 +88,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 
                 authenticated = get_authenticated_session(
                     db,
-                    request.cookies.get("rag_session"),
+                    request.cookies.get(get_settings().session_cookie_name),
                 )
             except AppError:
                 authenticated = None
@@ -104,6 +114,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
                 db.commit()
             except Exception:
                 db.rollback()
+                log_audit_failure(getattr(request.state, "request_id", "req_unknown"))
             finally:
                 if owned_session:
                     db.close()
@@ -131,5 +142,21 @@ async def validation_error_handler(
         status_code=422,
         content=_error_payload(
             request, "validation_error", "Request validation failed.", details
+        ),
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, _exc: Exception) -> JSONResponse:
+    logger.error(
+        "unexpected request failure request_id=%s",
+        getattr(request.state, "request_id", "req_unknown"),
+    )
+    return JSONResponse(
+        status_code=500,
+        content=_error_payload(
+            request,
+            "internal_error",
+            "An unexpected server error occurred.",
         ),
     )

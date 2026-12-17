@@ -1,4 +1,5 @@
 import argparse
+import getpass
 import re
 from dataclasses import dataclass
 
@@ -81,7 +82,7 @@ def bootstrap_workspace(
     return BootstrapResult(tenant=tenant, user=user, membership=membership)
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Bootstrap the first RAG Brain workspace"
     )
@@ -89,9 +90,14 @@ def main() -> None:
     parser.add_argument("--slug", required=True)
     parser.add_argument("--email", required=True)
     parser.add_argument("--display-name", required=True)
-    parser.add_argument("--password", required=True)
     parser.add_argument("--label", dest="labels", action="append", default=[])
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    args.password = getpass.getpass("Bootstrap password: ")
+    return args
+
+
+def main() -> None:
+    args = parse_args()
 
     db = SessionLocal()
     try:

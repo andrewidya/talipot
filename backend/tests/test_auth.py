@@ -145,6 +145,42 @@ def test_expired_session_and_logout(db_session) -> None:
         get_authenticated_session(db_session, created.session_token)
 
 
+def test_session_heartbeat_is_persisted_at_bounded_interval(db_session) -> None:
+    user, _ = _seed_member(db_session)
+    settings = Settings(session_heartbeat_minutes=5)
+    created = login(
+        db_session,
+        email=user.email,
+        password="correct horse battery staple",
+        ip="127.0.0.1",
+        user_agent=None,
+        existing_token=None,
+        limiter=LoginRateLimiter(),
+        settings=settings,
+    )
+    db_session.commit()
+    original_seen = created.authenticated.session.last_seen_at
+    created.authenticated.session.last_seen_at = original_seen - timedelta(minutes=6)
+    db_session.commit()
+
+    refreshed = get_authenticated_session(
+        db_session,
+        created.session_token,
+        now=original_seen,
+        settings=settings,
+    )
+
+    assert refreshed.session.last_seen_at == original_seen
+    db_session.expire_all()
+    persisted = get_authenticated_session(
+        db_session,
+        created.session_token,
+        now=original_seen,
+        settings=settings,
+    )
+    assert persisted.session.last_seen_at == original_seen
+
+
 def test_auth_endpoints_set_cookie_and_require_csrf(db_session) -> None:
     _seed_member(db_session)
     app.dependency_overrides[get_db] = lambda: db_session
@@ -187,5 +223,36 @@ def test_auth_endpoints_set_cookie_and_require_csrf(db_session) -> None:
                 == 204
             )
             assert client.get("/v1/auth/session").status_code == 401
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_login_rejects_oversized_password_before_authentication(db_session) -> None:
+    _seed_member(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/v1/auth/login",
+                json={"email": "ana@example.com", "password": "x" * 257},
+            )
+            assert response.status_code == 422
+            assert "rag_session" not in response.headers.get("set-cookie", "")
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_login_rejects_oversized_request_body(db_session) -> None:
+    _seed_member(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/v1/auth/login",
+                content=(b"{" + b'"padding":"' + b"x" * 70_000 + b'"}'),
+                headers={"Content-Type": "application/json"},
+            )
+            assert response.status_code == 413
+            assert "rag_session" not in response.headers.get("set-cookie", "")
     finally:
         app.dependency_overrides.clear()

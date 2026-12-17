@@ -7,6 +7,7 @@ from app.api.deps import get_current_auth, require_csrf
 from app.api.v1.auth import _auth_response
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.rate_limit import LoginRateLimiter
 from app.db.session import get_db
 from app.schemas.generated.models import (
     AcceptInvitationRequest,
@@ -30,6 +31,10 @@ from app.services.invitations import (
 
 router = APIRouter(prefix="/invitations", tags=["invitations"])
 settings = get_settings()
+invitation_limiter = LoginRateLimiter(
+    attempts=settings.invitation_rate_limit_attempts,
+    window_seconds=settings.invitation_rate_limit_window_seconds,
+)
 
 
 @router.get("/{identifier}", response_model=InvitationPreview)
@@ -68,6 +73,7 @@ def accept_endpoint(
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
         settings=settings,
+        limiter=invitation_limiter,
     )
     record_event(
         db,
@@ -98,13 +104,15 @@ def accept_endpoint(
 @router.get("", response_model=ListInvitation)
 def list_endpoint(
     limit: int = 20,
+    cursor: str | None = None,
     authenticated: AuthenticatedSession = Depends(get_current_auth),
     db: Session = Depends(get_db),
 ) -> ListInvitation:
-    invitations = list_invitations(
+    invitations, next_cursor = list_invitations(
         db,
         principal=authenticated.principal,
         limit=min(max(limit, 1), 100),
+        cursor=cursor,
     )
     return ListInvitation(
         items=[
@@ -118,7 +126,7 @@ def list_endpoint(
             )
             for invitation in invitations
         ],
-        next_cursor=None,
+        next_cursor=next_cursor,
     )
 
 

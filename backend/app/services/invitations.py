@@ -2,11 +2,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.pagination import decode_cursor, encode_cursor
+from app.core.rate_limit import LoginRateLimiter
 from app.core.rbac import Principal, can_grant_role, require_role
 from app.core.security import (
     generate_secret,
@@ -20,6 +22,8 @@ from app.models.membership import Membership
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.services.auth import CreatedSession, create_session
+
+invitation_rate_limiter = LoginRateLimiter()
 
 
 @dataclass(frozen=True)
@@ -35,7 +39,13 @@ class InvitationDetails:
 
 
 def _validate_labels(db: Session, tenant_id: UUID, labels: list[str]) -> list[str]:
-    normalized = sorted({label.strip().lower() for label in labels if label.strip()})
+    normalized = sorted(
+        {
+            str(getattr(label, "root", label)).strip().lower()
+            for label in labels
+            if str(getattr(label, "root", label)).strip()
+        }
+    )
     if not normalized:
         raise AppError("validation_error", "At least one ACL label is required.", 422)
     existing = set(
@@ -135,70 +145,97 @@ def accept_invitation(
     ip: str | None,
     user_agent: str | None,
     settings: Settings,
+    limiter: LoginRateLimiter | None = None,
 ) -> CreatedSession:
-    invitation = db.scalar(
-        select(Invitation)
-        .where(Invitation.token_hash == hash_secret(token))
-        .with_for_update()
-    )
-    now = datetime.now(UTC)
-    if invitation is None or invitation.revoked_at is not None:
-        raise AppError("not_found", "Invitation not found.", 404)
-    if invitation.accepted_at is not None or invitation.expires_at <= now:
-        raise AppError("invite_expired", "This invitation is no longer valid.", 410)
-    if normalize_email(email) != invitation.email:
-        raise AppError("forbidden", "The invitation email does not match.", 403)
-    if len(password) < 12:
+    active_limiter = limiter or invitation_rate_limiter
+    normalized_email = normalize_email(email)
+    keys = [
+        f"ip:{ip or 'unknown'}",
+        f"token:{hash_secret(token)}",
+        f"email:{normalized_email}",
+    ]
+    retry_after = active_limiter.retry_after(keys)
+    if retry_after is not None:
         raise AppError(
-            "validation_error", "Password must be at least 12 characters.", 422
+            "rate_limited",
+            "Too many invitation attempts. Try again later.",
+            429,
+            details=[
+                {
+                    "field": "retry_after",
+                    "message": str(retry_after),
+                }
+            ],
         )
 
-    user = db.scalar(select(User).where(User.email == invitation.email))
-    if user is None:
-        user = User(
-            email=invitation.email,
-            display_name=display_name.strip(),
-            password_hash=hash_password(password),
+    try:
+        invitation = db.scalar(
+            select(Invitation)
+            .where(Invitation.token_hash == hash_secret(token))
+            .with_for_update()
         )
-        db.add(user)
-        db.flush()
-    elif (
-        db.scalar(
-            select(Membership).where(
-                Membership.user_id == user.id,
-                Membership.tenant_id == invitation.tenant_id,
+        now = datetime.now(UTC)
+        if invitation is None or invitation.revoked_at is not None:
+            raise AppError("not_found", "Invitation not found.", 404)
+        if invitation.accepted_at is not None or invitation.expires_at <= now:
+            raise AppError("invite_expired", "This invitation is no longer valid.", 410)
+        if normalized_email != invitation.email:
+            raise AppError("forbidden", "The invitation email does not match.", 403)
+        if len(password) < 12:
+            raise AppError(
+                "validation_error", "Password must be at least 12 characters.", 422
             )
-        )
-        is not None
-    ):
-        raise AppError(
-            "conflict", "That email already has a workspace membership.", 409
-        )
-    else:
-        user.display_name = display_name.strip()
-        user.password_hash = hash_password(password)
 
-    membership = Membership(
-        tenant_id=invitation.tenant_id,
-        user_id=user.id,
-        role=invitation.role,
-        acl_roles=list(invitation.acl_roles),
-    )
-    db.add(membership)
-    invitation.accepted_at = now
-    db.flush()
-    tenant = db.get(Tenant, invitation.tenant_id)
-    if tenant is None:
-        raise AppError("not_found", "Invitation not found.", 404)
-    return create_session(
-        db,
-        user=user,
-        tenant=tenant,
-        membership=membership,
-        ip=ip,
-        user_agent=user_agent,
-        settings=settings,
-    )
+        user = db.scalar(select(User).where(User.email == invitation.email))
+        if user is None:
+            user = User(
+                email=invitation.email,
+                display_name=display_name.strip(),
+                password_hash=hash_password(password),
+            )
+            db.add(user)
+            db.flush()
+        elif (
+            db.scalar(
+                select(Membership).where(
+                    Membership.user_id == user.id,
+                    Membership.tenant_id == invitation.tenant_id,
+                )
+            )
+            is not None
+        ):
+            raise AppError(
+                "conflict", "That email already has a workspace membership.", 409
+            )
+        else:
+            user.display_name = display_name.strip()
+            user.password_hash = hash_password(password)
+
+        membership = Membership(
+            tenant_id=invitation.tenant_id,
+            user_id=user.id,
+            role=invitation.role,
+            acl_roles=list(invitation.acl_roles),
+        )
+        db.add(membership)
+        invitation.accepted_at = now
+        db.flush()
+        tenant = db.get(Tenant, invitation.tenant_id)
+        if tenant is None:
+            raise AppError("not_found", "Invitation not found.", 404)
+        active_limiter.clear(keys)
+        return create_session(
+            db,
+            user=user,
+            tenant=tenant,
+            membership=membership,
+            ip=ip,
+            user_agent=user_agent,
+            settings=settings,
+        )
+    except AppError:
+        active_limiter.record_failure(keys)
+        raise
 
 
 def revoke_invitation(
@@ -226,17 +263,35 @@ def list_invitations(
     *,
     principal: Principal,
     limit: int = 20,
-) -> list[Invitation]:
+    cursor: str | None = None,
+) -> tuple[list[Invitation], str | None]:
     require_role(principal, "owner", "admin")
-    return list(
-        db.scalars(
-            select(Invitation)
-            .where(
-                Invitation.tenant_id == principal.tenant_id,
-                Invitation.accepted_at.is_(None),
-                Invitation.revoked_at.is_(None),
+    page_size = min(max(limit, 1), 100)
+    query = select(Invitation).where(
+        Invitation.tenant_id == principal.tenant_id,
+        Invitation.accepted_at.is_(None),
+        Invitation.revoked_at.is_(None),
+    )
+    if cursor:
+        created_at, invitation_id = decode_cursor(cursor)
+        query = query.where(
+            or_(
+                Invitation.created_at < created_at,
+                and_(
+                    Invitation.created_at == created_at,
+                    Invitation.id < invitation_id,
+                ),
             )
-            .order_by(Invitation.created_at.desc())
-            .limit(limit)
+        )
+    invitations = list(
+        db.scalars(
+            query.order_by(Invitation.created_at.desc(), Invitation.id.desc()).limit(
+                page_size + 1
+            )
         ).all()
     )
+    next_cursor = None
+    if len(invitations) > page_size:
+        invitations = invitations[:page_size]
+        next_cursor = encode_cursor(invitations[-1].created_at, invitations[-1].id)
+    return invitations, next_cursor

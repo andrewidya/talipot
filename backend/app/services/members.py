@@ -1,9 +1,10 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import AppError
+from app.core.pagination import decode_cursor, encode_cursor
 from app.core.rbac import (
     Principal,
     can_grant_role,
@@ -17,18 +18,40 @@ from app.services.invitations import _validate_labels
 
 
 def list_members(
-    db: Session, *, principal: Principal, limit: int = 100
-) -> list[Membership]:
+    db: Session,
+    *,
+    principal: Principal,
+    limit: int = 20,
+    cursor: str | None = None,
+) -> tuple[list[Membership], str | None]:
     require_role(principal, "owner", "admin")
-    return list(
+    page_size = min(max(limit, 1), 100)
+    query = (
+        select(Membership)
+        .options(joinedload(Membership.user))
+        .where(Membership.tenant_id == principal.tenant_id)
+    )
+    if cursor:
+        created_at, membership_id = decode_cursor(cursor)
+        query = query.where(
+            or_(
+                Membership.created_at > created_at,
+                and_(
+                    Membership.created_at == created_at,
+                    Membership.id > membership_id,
+                ),
+            )
+        )
+    memberships = list(
         db.scalars(
-            select(Membership)
-            .options(joinedload(Membership.user))
-            .where(Membership.tenant_id == principal.tenant_id)
-            .order_by(Membership.created_at)
-            .limit(min(max(limit, 1), 100))
+            query.order_by(Membership.created_at, Membership.id).limit(page_size + 1)
         ).all()
     )
+    next_cursor = None
+    if len(memberships) > page_size:
+        memberships = memberships[:page_size]
+        next_cursor = encode_cursor(memberships[-1].created_at, memberships[-1].id)
+    return memberships, next_cursor
 
 
 def update_member(

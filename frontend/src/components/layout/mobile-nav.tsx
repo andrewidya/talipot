@@ -2,7 +2,14 @@ import { LayoutDashboard, Menu, Users } from "lucide-react"
 import { NavLink } from "react-router"
 
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 
 export function MobileNav() {
@@ -20,10 +27,37 @@ export function MobileNav() {
           <SheetTitle className="text-sidebar-foreground">RAG Brain</SheetTitle>
         </SheetHeader>
         <nav className="space-y-1 p-4" aria-label="Mobile navigation">
-          <SheetClose render={<NavLink to="/" end className={({ isActive }) => cn("flex h-10 items-center gap-3 rounded-md px-3 text-sm text-sidebar-foreground", "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground", isActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground")} />}>
+          <SheetClose
+            render={
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) =>
+                  cn(
+                    "flex h-10 items-center gap-3 rounded-md px-3 text-sm text-sidebar-foreground",
+                    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    isActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                  )
+                }
+              />
+            }
+          >
             <LayoutDashboard className="size-4" /> Dashboard
           </SheetClose>
-          <SheetClose render={<NavLink to="/members" className={({ isActive }) => cn("flex h-10 items-center gap-3 rounded-md px-3 text-sm text-sidebar-foreground", "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground", isActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground")} />}>
+          <SheetClose
+            render={
+              <NavLink
+                to="/members"
+                className={({ isActive }) =>
+                  cn(
+                    "flex h-10 items-center gap-3 rounded-md px-3 text-sm text-sidebar-foreground",
+                    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    isActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                  )
+                }
+              />
+            }
+          >
             <Users className="size-4" /> Members
           </SheetClose>
         </nav>

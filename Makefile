@@ -46,6 +46,7 @@ lint-backend:
 lint-frontend:
 	cd frontend && npm run lint
 	cd frontend && npm run typecheck
+	cd frontend && npm run format:check
 
 lint: lint-backend lint-frontend
 

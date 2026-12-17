@@ -1,10 +1,13 @@
+from unittest.mock import Mock
+
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.api.deps import get_db
 from app.core.rbac import Principal
 from app.core.security import hash_password
 from app.main import app
-from app.models.audit_event import AuditEvent
 from app.models.membership import Membership
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -82,6 +85,34 @@ def test_audit_redacts_secrets_and_allows_tenant_scoped_reads(db_session) -> Non
     assert next_cursor is None
 
 
+def test_audit_write_failure_logs_sanitized_context(db_session, monkeypatch) -> None:
+    def fail_flush() -> None:
+        raise RuntimeError("database failure with protected details")
+
+    warning = Mock()
+    monkeypatch.setattr("app.services.audit.logger.warning", warning)
+    monkeypatch.setattr(db_session, "flush", fail_flush)
+    with pytest.raises(RuntimeError):
+        record_event(
+            db_session,
+            tenant_id=None,
+            actor_type="system",
+            actor_id="system",
+            action="audit.test",
+            result="failed",
+            request_id="req-audit-failure",
+            metadata={"token": "must-not-be-logged"},
+        )
+
+    warning.assert_called_once_with(
+        "audit write failed request_id=%s action=%s",
+        "req-audit-failure",
+        "audit.test",
+    )
+    assert "database failure with protected details" not in str(warning.call_args)
+    assert "must-not-be-logged" not in str(warning.call_args)
+
+
 def test_audit_endpoint_denies_viewers_and_returns_events(db_session) -> None:
     tenant, owner, viewer = _seed_members(db_session)
     record_event(
@@ -105,7 +136,7 @@ def test_audit_endpoint_denies_viewers_and_returns_events(db_session) -> None:
                 == 200
             )
             assert client.get("/v1/audit-events").status_code == 200
-        db_session.query(AuditEvent).delete()
+        db_session.execute(text("TRUNCATE audit_events"))
         db_session.query(Membership).filter(Membership.user_id == owner.id).update(
             {Membership.role: "viewer"}
         )

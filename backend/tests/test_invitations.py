@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.api.deps import get_db
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.rate_limit import LoginRateLimiter
 from app.core.rbac import Principal
 from app.core.security import hash_password
 from app.main import app
@@ -168,7 +169,33 @@ def test_invitation_endpoints_create_preview_accept_and_revoke(db_session) -> No
             assert create_response.status_code == 201
             invitation = create_response.json()
             token = invitation["invite_url"].rsplit("/", 1)[-1]
-            assert client.get(f"/v1/invitations/{token}").status_code == 200
+            second_create_response = client.post(
+                "/v1/invitations",
+                headers={"X-CSRF-Token": csrf},
+                json={
+                    "email": "second@example.com",
+                    "role": "viewer",
+                    "acl_roles": ["finance"],
+                },
+            )
+            assert second_create_response.status_code == 201
+            first_page = client.get("/v1/invitations?limit=1")
+            assert first_page.status_code == 200
+            assert len(first_page.json()["items"]) == 1
+            assert first_page.json()["next_cursor"]
+            second_page = client.get(
+                f"/v1/invitations?limit=1&cursor={first_page.json()['next_cursor']}"
+            )
+            assert second_page.status_code == 200
+            assert len(second_page.json()["items"]) == 1
+            assert (
+                first_page.json()["items"][0]["id"]
+                != second_page.json()["items"][0]["id"]
+            )
+            preview_response = client.get(f"/v1/invitations/{token}")
+            assert preview_response.status_code == 200
+            assert preview_response.headers["cache-control"] == "no-store"
+            assert preview_response.headers["referrer-policy"] == "no-referrer"
 
             accept_response = client.post(
                 f"/v1/invitations/{token}/accept",
@@ -180,5 +207,55 @@ def test_invitation_endpoints_create_preview_accept_and_revoke(db_session) -> No
             )
             assert accept_response.status_code == 200
             assert accept_response.json()["role"] == "editor"
+            assert accept_response.headers["cache-control"] == "no-store"
+            assert accept_response.headers["referrer-policy"] == "no-referrer"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_invitation_acceptance_is_rate_limited(db_session) -> None:
+    _, owner, principal = _seed_owner(db_session)
+    created = create_invitation(
+        db_session,
+        principal=principal,
+        email="limited@example.com",
+        role="viewer",
+        acl_roles=["public"],
+        created_by=owner.id,
+        settings=Settings(),
+    )
+    db_session.commit()
+    limiter = LoginRateLimiter(attempts=2, window_seconds=60)
+    settings = Settings(
+        invitation_rate_limit_attempts=2,
+        invitation_rate_limit_window_seconds=60,
+    )
+
+    for _ in range(2):
+        with pytest.raises(AppError) as error:
+            accept_invitation(
+                db_session,
+                token=created.token,
+                email="wrong@example.com",
+                display_name="Limited User",
+                password="a long secure password",
+                ip="127.0.0.1",
+                user_agent="pytest",
+                settings=settings,
+                limiter=limiter,
+            )
+        assert error.value.status_code == 403
+
+    with pytest.raises(AppError) as error:
+        accept_invitation(
+            db_session,
+            token=created.token,
+            email="wrong@example.com",
+            display_name="Limited User",
+            password="a long secure password",
+            ip="127.0.0.1",
+            user_agent="pytest",
+            settings=settings,
+            limiter=limiter,
+        )
+    assert error.value.status_code == 429

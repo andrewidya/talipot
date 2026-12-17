@@ -26,9 +26,9 @@ describe("AppShell", () => {
         },
       },
     } as ReturnType<typeof useGetSession>)
-    logoutMock.mockReturnValue(
-      { mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof useLogout>,
-    )
+    logoutMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as unknown as ReturnType<
+      typeof useLogout
+    >)
   })
 
   it("renders navigation and persists collapsed state", async () => {

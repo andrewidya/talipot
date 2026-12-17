@@ -11,11 +11,19 @@ vi.mock("@/api/generated", () => ({
 
 describe("App", () => {
   beforeEach(() => {
-    vi.mocked(useLogin).mockReturnValue({ isPending: false, isError: false, mutate: vi.fn() } as unknown as ReturnType<typeof useLogin>)
+    vi.mocked(useLogin).mockReturnValue({
+      isPending: false,
+      isError: false,
+      mutate: vi.fn(),
+    } as unknown as ReturnType<typeof useLogin>)
   })
 
   it("renders the login route inside its router context", () => {
-    render(<MemoryRouter initialEntries={["/login"]}><App /></MemoryRouter>)
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <App />
+      </MemoryRouter>,
+    )
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument()
   })
 })

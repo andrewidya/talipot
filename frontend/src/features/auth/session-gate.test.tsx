@@ -1,12 +1,12 @@
-import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { render, screen } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { MemoryRouter, Route, Routes } from "react-router"
 
-import { useGetCsrfToken, useGetSession } from '@/api/generated'
+import { useGetCsrfToken, useGetSession } from "@/api/generated"
 
-import { SessionGate } from './session-gate'
+import { SessionGate } from "./session-gate"
 
-vi.mock('@/api/generated', () => ({
+vi.mock("@/api/generated", () => ({
   useGetCsrfToken: vi.fn(),
   useGetSession: vi.fn(),
 }))
@@ -16,7 +16,7 @@ const getSessionMock = vi.mocked(useGetSession)
 
 function renderGate() {
   return render(
-    <MemoryRouter initialEntries={['/members']}>
+    <MemoryRouter initialEntries={["/members"]}>
       <Routes>
         <Route path="/members" element={<SessionGate>member content</SessionGate>} />
         <Route path="/login" element={<div>login page</div>} />
@@ -25,21 +25,21 @@ function renderGate() {
   )
 }
 
-describe('SessionGate', () => {
+describe("SessionGate", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     getCsrfTokenMock.mockReturnValue({ isPending: true } as ReturnType<typeof useGetCsrfToken>)
   })
 
-  it('renders loading skeleton while the session is pending', () => {
+  it("renders loading skeleton while the session is pending", () => {
     getSessionMock.mockReturnValue({ isPending: true } as ReturnType<typeof useGetSession>)
 
     renderGate()
 
-    expect(screen.queryByText('member content')).not.toBeInTheDocument()
+    expect(screen.queryByText("member content")).not.toBeInTheDocument()
   })
 
-  it('redirects unauthenticated users to login', () => {
+  it("redirects unauthenticated users to login", () => {
     getSessionMock.mockReturnValue({
       isPending: false,
       isSuccess: false,
@@ -49,10 +49,10 @@ describe('SessionGate', () => {
 
     renderGate()
 
-    expect(screen.getByText('login page')).toBeInTheDocument()
+    expect(screen.getByText("login page")).toBeInTheDocument()
   })
 
-  it('renders a session error state for non-auth failures', () => {
+  it("renders a session error state for non-auth failures", () => {
     getSessionMock.mockReturnValue({
       isPending: false,
       isSuccess: false,
@@ -62,6 +62,6 @@ describe('SessionGate', () => {
 
     renderGate()
 
-    expect(screen.getByText('Workspace unavailable')).toBeInTheDocument()
+    expect(screen.getByText("Workspace unavailable")).toBeInTheDocument()
   })
 })
