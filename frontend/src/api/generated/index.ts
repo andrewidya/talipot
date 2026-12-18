@@ -251,6 +251,148 @@ export interface CreateAclLabelRequest {
   name: string;
 }
 
+export interface Collection {
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /**
+     * @minimum 128
+     * @maximum 2048
+     */
+  chunk_size: number;
+  /**
+     * @minimum 0
+     * @maximum 512
+     */
+  chunk_overlap: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CollectionList {
+  /** @maxItems 100 */
+  items: Collection[];
+  /** @nullable */
+  next_cursor: string | null;
+}
+
+export interface CreateCollectionRequest {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /**
+     * @minimum 128
+     * @maximum 2048
+     */
+  chunk_size?: number;
+  /**
+     * @minimum 0
+     * @maximum 512
+     */
+  chunk_overlap?: number;
+}
+
+export type UpdateCollectionRequest = {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name?: string;
+  /**
+     * @minimum 128
+     * @maximum 2048
+     */
+  chunk_size?: number;
+  /**
+     * @minimum 0
+     * @maximum 512
+     */
+  chunk_overlap?: number;
+} & ({ name: string; } | { chunk_size: number; } | { chunk_overlap: number; });
+
+export type DocumentStatus = typeof DocumentStatus[keyof typeof DocumentStatus];
+
+
+export const DocumentStatus = {
+  queued: 'queued',
+  processing: 'processing',
+  ready: 'ready',
+  failed: 'failed',
+} as const;
+
+export type DocumentMetadata = { [key: string]: unknown };
+
+export interface Document {
+  id: string;
+  collection_id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  title: string;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  original_filename: string;
+  /** @maxLength 120 */
+  mime_type: string;
+  /**
+     * @minimum 1
+     * @maximum 26214400
+     */
+  size_bytes: number;
+  /** @pattern ^[a-f0-9]{64}$ */
+  content_hash: string;
+  status: DocumentStatus;
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.maxLength 64
+     */
+  allowed_roles: string[];
+  metadata: DocumentMetadata;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentList {
+  /** @maxItems 100 */
+  items: Document[];
+  /** @nullable */
+  next_cursor: string | null;
+}
+
+export interface UploadDocumentRequest {
+  /** PDF, DOCX, Markdown, HTML, or plain text file up to 25 MiB. */
+  file: Blob | File;
+  collection_id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  title?: string;
+  /**
+     * @maxItems 64
+     * @items.maxLength 64
+     */
+  acl_roles?: string[];
+  /**
+     * JSON object serialized as a multipart field.
+     * @maxLength 8192
+     */
+  metadata?: string;
+}
+
+export type DocumentUploadResponse = Document & {
+  deduplicated: boolean;
+};
+
 export type AuditEventMetadata = { [key: string]: unknown };
 
 export interface AuditEvent {
@@ -316,7 +458,12 @@ export type RateLimitedResponse = ErrorEnvelope;
 /**
  * Request body exceeds the configured maximum size.
  */
-export type PayloadTooLargeResponse = string;
+export type PayloadTooLargeResponse = ErrorEnvelope;
+
+/**
+ * The uploaded file type is not supported.
+ */
+export type UnsupportedMediaTypeResponse = ErrorEnvelope;
 
 /**
  * Dependency unavailable.
@@ -329,6 +476,8 @@ export type ServiceUnavailableResponse = ErrorEnvelope;
 export type InternalServerErrorResponse = ErrorEnvelope;
 
 export type CsrfTokenParameter = string;
+
+export type IdempotencyKeyParameter = string;
 
 export type LimitParameter = number;
 
@@ -365,6 +514,24 @@ export type ListAuditEventsParams = {
   resource_type?: string;
   from?: string;
   to?: string;
+};
+
+export type ListCollectionsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: LimitParameter;
+  cursor?: CursorParameter;
+};
+
+export type ListDocumentsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: LimitParameter;
+  cursor?: CursorParameter;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -885,6 +1052,11 @@ export type getSessionResponse401 = {
   status: 401
 }
 
+export type getSessionResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
 export type getSessionResponse500 = {
   data: InternalServerErrorResponse
   status: 500
@@ -893,7 +1065,7 @@ export type getSessionResponse500 = {
 export type getSessionResponseSuccess = (getSessionResponse200) & {
   headers: Headers;
 };
-export type getSessionResponseError = (getSessionResponse401 | getSessionResponse500) & {
+export type getSessionResponseError = (getSessionResponse401 | getSessionResponse422 | getSessionResponse500) & {
   headers: Headers;
 };
 
@@ -929,11 +1101,11 @@ export const getGetSessionQueryKey = () => {
     const queryKey = [
     `/v1/auth/session`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getSession>>, ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getSession>>, ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>;
     }
 
 
-export const getGetSessionQueryOptions = <TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetSessionQueryOptions = <TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -952,11 +1124,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetSessionQueryResult = NonNullable<Awaited<ReturnType<typeof getSession>>>
-export type GetSessionQueryError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>
+export type GetSessionQueryError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>
 
 
 /** @summary Get the current session context */
-export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
+export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getSession>>,
@@ -967,7 +1139,7 @@ export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TE
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSession>>, TError> }
 /** @summary Get the current session context */
-export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
+export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getSession>>,
@@ -978,12 +1150,12 @@ export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TE
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSession>>, TError> }
 /** @summary Get the current session context */
-export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
+export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSession>>, TError> }
 /** @summary Get the current session context */
-export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
+export function useGetSession<TData = Awaited<ReturnType<typeof getSession>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSession>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSession>>, TError> } {
@@ -2624,6 +2796,1056 @@ export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEv
   const queryOptions = getListAuditEventsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAuditEvents>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type listCollectionsResponse200 = {
+  data: CollectionList
+  status: 200
+}
+
+export type listCollectionsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listCollectionsResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type listCollectionsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type listCollectionsResponseSuccess = (listCollectionsResponse200) & {
+  headers: Headers;
+};
+export type listCollectionsResponseError = (listCollectionsResponse401 | listCollectionsResponse422 | listCollectionsResponse500) & {
+  headers: Headers;
+};
+
+export type listCollectionsResponse = (listCollectionsResponseSuccess | listCollectionsResponseError)
+
+export const getListCollectionsUrl = (params?: ListCollectionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/collections?${stringifiedParams}` : `/v1/collections`
+}
+
+/**
+ * @summary List tenant collections
+ */
+export const listCollections = async (params?: ListCollectionsParams, options?: Parameters<typeof customInstance>[1]): Promise<listCollectionsResponse> => {
+
+  return customInstance<listCollectionsResponse>(getListCollectionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCollectionsQueryKey = (params?: ListCollectionsParams,) => {
+    const queryKey = [
+    `/v1/collections`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listCollections>>, ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getListCollectionsQueryOptions = <TData = Awaited<ReturnType<typeof listCollections>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(params?: ListCollectionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCollections>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCollectionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCollections>>> = ({ signal }) => listCollections(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCollections>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCollections>>, TError> }
+}
+
+export type ListCollectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listCollections>>>
+export type ListCollectionsQueryError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>
+
+
+/** @summary List tenant collections */
+export function useListCollections<TData = Awaited<ReturnType<typeof listCollections>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ params: undefined |  ListCollectionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCollections>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCollections>>,
+          TError,
+          Awaited<ReturnType<typeof listCollections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCollections>>, TError> }
+/** @summary List tenant collections */
+export function useListCollections<TData = Awaited<ReturnType<typeof listCollections>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ params?: ListCollectionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCollections>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCollections>>,
+          TError,
+          Awaited<ReturnType<typeof listCollections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCollections>>, TError> }
+/** @summary List tenant collections */
+export function useListCollections<TData = Awaited<ReturnType<typeof listCollections>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ params?: ListCollectionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCollections>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCollections>>, TError> }
+/** @summary List tenant collections */
+export function useListCollections<TData = Awaited<ReturnType<typeof listCollections>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ params?: ListCollectionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCollections>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCollections>>, TError> } {
+
+  const queryOptions = getListCollectionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCollections>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createCollectionResponse201 = {
+  data: Collection
+  status: 201
+}
+
+export type createCollectionResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createCollectionResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createCollectionResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type createCollectionResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type createCollectionResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type createCollectionResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type createCollectionResponseSuccess = (createCollectionResponse201) & {
+  headers: Headers;
+};
+export type createCollectionResponseError = (createCollectionResponse401 | createCollectionResponse403 | createCollectionResponse409 | createCollectionResponse413 | createCollectionResponse422 | createCollectionResponse500) & {
+  headers: Headers;
+};
+
+export type createCollectionResponse = (createCollectionResponseSuccess | createCollectionResponseError)
+
+export const getCreateCollectionUrl = () => {
+
+
+
+
+  return `/v1/collections`
+}
+
+/**
+ * @summary Create a collection
+ */
+export const createCollection = async (createCollectionRequest: CreateCollectionRequest, options?: Parameters<typeof customInstance>[1]): Promise<createCollectionResponse> => {
+
+  return customInstance<createCollectionResponse>(getCreateCollectionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createCollectionRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateCollectionMutationKey = () => ['createCollection'] as const;
+
+export const getCreateCollectionMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollection>>, TError,CreateCollectionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCollection>>, TError,CreateCollectionMutationVariables, TContext> => {
+
+const mutationKey = getCreateCollectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCollection>>, CreateCollectionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCollection(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCollectionMutationResult = NonNullable<Awaited<ReturnType<typeof createCollection>>>
+    export type CreateCollectionMutationBody = BodyType<CreateCollectionRequest>
+    export type CreateCollectionMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>
+    export type CreateCollectionMutationVariables = {data: BodyType<CreateCollectionRequest>}
+
+    /** @summary Create a collection */
+export const useCreateCollection = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollection>>, TError,CreateCollectionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createCollection>>,
+        TError,
+        CreateCollectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCollectionMutationOptions(options), queryClient);
+    }
+
+export type getCollectionResponse200 = {
+  data: Collection
+  status: 200
+}
+
+export type getCollectionResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getCollectionResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getCollectionResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type getCollectionResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type getCollectionResponseSuccess = (getCollectionResponse200) & {
+  headers: Headers;
+};
+export type getCollectionResponseError = (getCollectionResponse401 | getCollectionResponse404 | getCollectionResponse422 | getCollectionResponse500) & {
+  headers: Headers;
+};
+
+export type getCollectionResponse = (getCollectionResponseSuccess | getCollectionResponseError)
+
+export const getGetCollectionUrl = (collectionId: string,) => {
+
+
+
+
+  return `/v1/collections/${collectionId}`
+}
+
+/**
+ * @summary Get a collection
+ */
+export const getCollection = async (collectionId: string, options?: Parameters<typeof customInstance>[1]): Promise<getCollectionResponse> => {
+
+  return customInstance<getCollectionResponse>(getGetCollectionUrl(collectionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCollectionQueryKey = (collectionId: string,) => {
+    const queryKey = [
+    `/v1/collections/${collectionId}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getCollection>>, ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getGetCollectionQueryOptions = <TData = Awaited<ReturnType<typeof getCollection>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(collectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCollection>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCollectionQueryKey(collectionId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCollection>>> = ({ signal }) => getCollection(collectionId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: collectionId !== null && collectionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCollection>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCollection>>, TError> }
+}
+
+export type GetCollectionQueryResult = NonNullable<Awaited<ReturnType<typeof getCollection>>>
+export type GetCollectionQueryError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>
+
+
+/** @summary Get a collection */
+export function useGetCollection<TData = Awaited<ReturnType<typeof getCollection>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ collectionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCollection>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCollection>>,
+          TError,
+          Awaited<ReturnType<typeof getCollection>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCollection>>, TError> }
+/** @summary Get a collection */
+export function useGetCollection<TData = Awaited<ReturnType<typeof getCollection>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ collectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCollection>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCollection>>,
+          TError,
+          Awaited<ReturnType<typeof getCollection>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCollection>>, TError> }
+/** @summary Get a collection */
+export function useGetCollection<TData = Awaited<ReturnType<typeof getCollection>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ collectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCollection>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCollection>>, TError> }
+/** @summary Get a collection */
+export function useGetCollection<TData = Awaited<ReturnType<typeof getCollection>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ collectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCollection>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCollection>>, TError> } {
+
+  const queryOptions = getGetCollectionQueryOptions(collectionId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCollection>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateCollectionResponse200 = {
+  data: Collection
+  status: 200
+}
+
+export type updateCollectionResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateCollectionResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateCollectionResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateCollectionResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type updateCollectionResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type updateCollectionResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type updateCollectionResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type updateCollectionResponseSuccess = (updateCollectionResponse200) & {
+  headers: Headers;
+};
+export type updateCollectionResponseError = (updateCollectionResponse401 | updateCollectionResponse403 | updateCollectionResponse404 | updateCollectionResponse409 | updateCollectionResponse413 | updateCollectionResponse422 | updateCollectionResponse500) & {
+  headers: Headers;
+};
+
+export type updateCollectionResponse = (updateCollectionResponseSuccess | updateCollectionResponseError)
+
+export const getUpdateCollectionUrl = (collectionId: string,) => {
+
+
+
+
+  return `/v1/collections/${collectionId}`
+}
+
+/**
+ * @summary Update collection configuration
+ */
+export const updateCollection = async (collectionId: string,
+    updateCollectionRequest: UpdateCollectionRequest, options?: Parameters<typeof customInstance>[1]): Promise<updateCollectionResponse> => {
+
+  return customInstance<updateCollectionResponse>(getUpdateCollectionUrl(collectionId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateCollectionRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateCollectionMutationKey = () => ['updateCollection'] as const;
+
+export const getUpdateCollectionMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCollection>>, TError,UpdateCollectionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCollection>>, TError,UpdateCollectionMutationVariables, TContext> => {
+
+const mutationKey = getUpdateCollectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCollection>>, UpdateCollectionMutationVariables> = (props) => {
+          const {collectionId,data} = props ?? {};
+
+          return  updateCollection(collectionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCollectionMutationResult = NonNullable<Awaited<ReturnType<typeof updateCollection>>>
+    export type UpdateCollectionMutationBody = BodyType<UpdateCollectionRequest>
+    export type UpdateCollectionMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>
+    export type UpdateCollectionMutationVariables = {collectionId: string;data: BodyType<UpdateCollectionRequest>}
+
+    /** @summary Update collection configuration */
+export const useUpdateCollection = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCollection>>, TError,UpdateCollectionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateCollection>>,
+        TError,
+        UpdateCollectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateCollectionMutationOptions(options), queryClient);
+    }
+
+export type deleteCollectionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteCollectionResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type deleteCollectionResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deleteCollectionResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteCollectionResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type deleteCollectionResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type deleteCollectionResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type deleteCollectionResponseSuccess = (deleteCollectionResponse204) & {
+  headers: Headers;
+};
+export type deleteCollectionResponseError = (deleteCollectionResponse401 | deleteCollectionResponse403 | deleteCollectionResponse404 | deleteCollectionResponse409 | deleteCollectionResponse422 | deleteCollectionResponse500) & {
+  headers: Headers;
+};
+
+export type deleteCollectionResponse = (deleteCollectionResponseSuccess | deleteCollectionResponseError)
+
+export const getDeleteCollectionUrl = (collectionId: string,) => {
+
+
+
+
+  return `/v1/collections/${collectionId}`
+}
+
+/**
+ * @summary Delete an empty collection
+ */
+export const deleteCollection = async (collectionId: string, options?: Parameters<typeof customInstance>[1]): Promise<deleteCollectionResponse> => {
+
+  return customInstance<deleteCollectionResponse>(getDeleteCollectionUrl(collectionId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteCollectionMutationKey = () => ['deleteCollection'] as const;
+
+export const getDeleteCollectionMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollection>>, TError,DeleteCollectionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCollection>>, TError,DeleteCollectionMutationVariables, TContext> => {
+
+const mutationKey = getDeleteCollectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCollection>>, DeleteCollectionMutationVariables> = (props) => {
+          const {collectionId} = props ?? {};
+
+          return  deleteCollection(collectionId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCollectionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCollection>>>
+
+    export type DeleteCollectionMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>
+    export type DeleteCollectionMutationVariables = {collectionId: string}
+
+    /** @summary Delete an empty collection */
+export const useDeleteCollection = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollection>>, TError,DeleteCollectionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCollection>>,
+        TError,
+        DeleteCollectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteCollectionMutationOptions(options), queryClient);
+    }
+
+export type listDocumentsResponse200 = {
+  data: DocumentList
+  status: 200
+}
+
+export type listDocumentsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listDocumentsResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type listDocumentsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type listDocumentsResponseSuccess = (listDocumentsResponse200) & {
+  headers: Headers;
+};
+export type listDocumentsResponseError = (listDocumentsResponse401 | listDocumentsResponse422 | listDocumentsResponse500) & {
+  headers: Headers;
+};
+
+export type listDocumentsResponse = (listDocumentsResponseSuccess | listDocumentsResponseError)
+
+export const getListDocumentsUrl = (params?: ListDocumentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/documents?${stringifiedParams}` : `/v1/documents`
+}
+
+/**
+ * @summary List visible document metadata
+ */
+export const listDocuments = async (params?: ListDocumentsParams, options?: Parameters<typeof customInstance>[1]): Promise<listDocumentsResponse> => {
+
+  return customInstance<listDocumentsResponse>(getListDocumentsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDocumentsQueryKey = (params?: ListDocumentsParams,) => {
+    const queryKey = [
+    `/v1/documents`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listDocuments>>, ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getListDocumentsQueryOptions = <TData = Awaited<ReturnType<typeof listDocuments>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(params?: ListDocumentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDocumentsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDocuments>>> = ({ signal }) => listDocuments(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocuments>>, TError> }
+}
+
+export type ListDocumentsQueryResult = NonNullable<Awaited<ReturnType<typeof listDocuments>>>
+export type ListDocumentsQueryError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>
+
+
+/** @summary List visible document metadata */
+export function useListDocuments<TData = Awaited<ReturnType<typeof listDocuments>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ params: undefined |  ListDocumentsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDocuments>>,
+          TError,
+          Awaited<ReturnType<typeof listDocuments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocuments>>, TError> }
+/** @summary List visible document metadata */
+export function useListDocuments<TData = Awaited<ReturnType<typeof listDocuments>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ params?: ListDocumentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDocuments>>,
+          TError,
+          Awaited<ReturnType<typeof listDocuments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocuments>>, TError> }
+/** @summary List visible document metadata */
+export function useListDocuments<TData = Awaited<ReturnType<typeof listDocuments>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ params?: ListDocumentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocuments>>, TError> }
+/** @summary List visible document metadata */
+export function useListDocuments<TData = Awaited<ReturnType<typeof listDocuments>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ params?: ListDocumentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocuments>>, TError> } {
+
+  const queryOptions = getListDocumentsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocuments>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type uploadDocumentResponse200 = {
+  data: DocumentUploadResponse
+  status: 200
+}
+
+export type uploadDocumentResponse202 = {
+  data: DocumentUploadResponse
+  status: 202
+}
+
+export type uploadDocumentResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type uploadDocumentResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type uploadDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type uploadDocumentResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type uploadDocumentResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type uploadDocumentResponse415 = {
+  data: UnsupportedMediaTypeResponse
+  status: 415
+}
+
+export type uploadDocumentResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type uploadDocumentResponse429 = {
+  data: RateLimitedResponse
+  status: 429
+}
+
+export type uploadDocumentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type uploadDocumentResponseSuccess = (uploadDocumentResponse200 | uploadDocumentResponse202) & {
+  headers: Headers;
+};
+export type uploadDocumentResponseError = (uploadDocumentResponse401 | uploadDocumentResponse403 | uploadDocumentResponse404 | uploadDocumentResponse409 | uploadDocumentResponse413 | uploadDocumentResponse415 | uploadDocumentResponse422 | uploadDocumentResponse429 | uploadDocumentResponse500) & {
+  headers: Headers;
+};
+
+export type uploadDocumentResponse = (uploadDocumentResponseSuccess | uploadDocumentResponseError)
+
+export const getUploadDocumentUrl = () => {
+
+
+
+
+  return `/v1/documents`
+}
+
+/**
+ * @summary Upload a document for asynchronous ingestion
+ */
+export const uploadDocument = async (uploadDocumentRequest: UploadDocumentRequest, options?: Parameters<typeof customInstance>[1]): Promise<uploadDocumentResponse> => {
+    const formData = new FormData();
+formData.append(`file`, uploadDocumentRequest.file);
+formData.append(`collection_id`, uploadDocumentRequest.collection_id);
+if(uploadDocumentRequest.title !== undefined) {
+ formData.append(`title`, uploadDocumentRequest.title);
+ }
+if(uploadDocumentRequest.acl_roles !== undefined) {
+ uploadDocumentRequest.acl_roles.forEach(value => formData.append(`acl_roles`, value));
+ }
+if(uploadDocumentRequest.metadata !== undefined) {
+ formData.append(`metadata`, uploadDocumentRequest.metadata);
+ }
+
+  return customInstance<uploadDocumentResponse>(getUploadDocumentUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getUploadDocumentMutationKey = () => ['uploadDocument'] as const;
+
+export const getUploadDocumentMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadDocument>>, TError,UploadDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadDocument>>, TError,UploadDocumentMutationVariables, TContext> => {
+
+const mutationKey = getUploadDocumentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadDocument>>, UploadDocumentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadDocument(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof uploadDocument>>>
+    export type UploadDocumentMutationBody = BodyType<UploadDocumentRequest>
+    export type UploadDocumentMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>
+    export type UploadDocumentMutationVariables = {data: BodyType<UploadDocumentRequest>}
+
+    /** @summary Upload a document for asynchronous ingestion */
+export const useUploadDocument = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadDocument>>, TError,UploadDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadDocument>>,
+        TError,
+        UploadDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadDocumentMutationOptions(options), queryClient);
+    }
+
+export type getDocumentResponse200 = {
+  data: Document
+  status: 200
+}
+
+export type getDocumentResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getDocumentResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type getDocumentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type getDocumentResponseSuccess = (getDocumentResponse200) & {
+  headers: Headers;
+};
+export type getDocumentResponseError = (getDocumentResponse401 | getDocumentResponse404 | getDocumentResponse422 | getDocumentResponse500) & {
+  headers: Headers;
+};
+
+export type getDocumentResponse = (getDocumentResponseSuccess | getDocumentResponseError)
+
+export const getGetDocumentUrl = (documentId: string,) => {
+
+
+
+
+  return `/v1/documents/${documentId}`
+}
+
+/**
+ * @summary Get visible document metadata
+ */
+export const getDocument = async (documentId: string, options?: Parameters<typeof customInstance>[1]): Promise<getDocumentResponse> => {
+
+  return customInstance<getDocumentResponse>(getGetDocumentUrl(documentId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDocumentQueryKey = (documentId: string,) => {
+    const queryKey = [
+    `/v1/documents/${documentId}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getDocument>>, ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getGetDocumentQueryOptions = <TData = Awaited<ReturnType<typeof getDocument>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(documentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDocumentQueryKey(documentId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDocument>>> = ({ signal }) => getDocument(documentId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: documentId !== null && documentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocument>>, TError> }
+}
+
+export type GetDocumentQueryResult = NonNullable<Awaited<ReturnType<typeof getDocument>>>
+export type GetDocumentQueryError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>
+
+
+/** @summary Get visible document metadata */
+export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDocument>>,
+          TError,
+          Awaited<ReturnType<typeof getDocument>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocument>>, TError> }
+/** @summary Get visible document metadata */
+export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDocument>>,
+          TError,
+          Awaited<ReturnType<typeof getDocument>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocument>>, TError> }
+/** @summary Get visible document metadata */
+export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocument>>, TError> }
+/** @summary Get visible document metadata */
+export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, TError = ErrorType<UnauthenticatedResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocument>>, TError> } {
+
+  const queryOptions = getGetDocumentQueryOptions(documentId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocument>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

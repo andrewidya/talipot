@@ -11,6 +11,8 @@ from app.models.mixins import TimestampMixin
 if TYPE_CHECKING:
     from app.models.acl_label import AclLabel
     from app.models.audit_event import AuditEvent
+    from app.models.collection import Collection
+    from app.models.document import Document
     from app.models.invitation import Invitation
     from app.models.membership import Membership
     from app.models.session import SessionRecord
@@ -39,4 +41,13 @@ class Tenant(TimestampMixin, Base):
     )
     audit_events: Mapped[list[AuditEvent]] = relationship(
         back_populates="tenant", cascade="all, delete-orphan"
+    )
+    collections: Mapped[list[Collection]] = relationship(
+        back_populates="tenant", cascade="all, delete-orphan"
+    )
+    documents: Mapped[list[Document]] = relationship(
+        back_populates="tenant",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        overlaps="collection,documents",
     )

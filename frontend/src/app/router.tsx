@@ -7,6 +7,8 @@ import { AcceptInvitationPage } from "@/features/auth/accept-invitation-page"
 import { DashboardPage } from "@/features/dashboard/dashboard-page"
 import { DesignPage } from "@/features/design/design-page"
 import { MembersPage } from "@/features/members/members-page"
+import { CollectionsPage } from "@/features/collections/collections-page"
+import { DocumentsPage } from "@/features/documents/documents-page"
 
 export function AppRouter() {
   return (
@@ -29,6 +31,26 @@ export function AppRouter() {
           <SessionGate>
             <AppShell>
               <MembersPage />
+            </AppShell>
+          </SessionGate>
+        }
+      />
+      <Route
+        path="/collections"
+        element={
+          <SessionGate>
+            <AppShell>
+              <CollectionsPage />
+            </AppShell>
+          </SessionGate>
+        }
+      />
+      <Route
+        path="/documents"
+        element={
+          <SessionGate>
+            <AppShell>
+              <DocumentsPage />
             </AppShell>
           </SessionGate>
         }

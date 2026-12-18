@@ -24,6 +24,10 @@ tags:
     description: Tenant-global ACL label registry.
   - name: audit
     description: Tenant-scoped administrative audit events.
+  - name: collections
+    description: Tenant-scoped knowledge collections.
+  - name: documents
+    description: Tenant-scoped document metadata and uploads.
 paths:
   /healthz:
     get:
@@ -134,6 +138,8 @@ paths:
                 $ref: '#/components/schemas/SessionContext'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /v1/auth/csrf:
@@ -518,6 +524,250 @@ paths:
           $ref: '#/components/responses/InternalServerError'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/collections:
+    get:
+      tags: [collections]
+      operationId: listCollections
+      summary: List tenant collections
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Tenant-scoped collections.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [collections]
+      operationId: createCollection
+      summary: Create a collection
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCollectionRequest'
+      responses:
+        '201':
+          description: Collection created.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/collections/{collection_id}:
+    get:
+      tags: [collections]
+      operationId: getCollection
+      summary: Get a collection
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      responses:
+        '200':
+          description: Collection metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags: [collections]
+      operationId: updateCollection
+      summary: Update collection configuration
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCollectionRequest'
+      responses:
+        '200':
+          description: Updated collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [collections]
+      operationId: deleteCollection
+      summary: Delete an empty collection
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Collection deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents:
+    get:
+      tags: [documents]
+      operationId: listDocuments
+      summary: List visible document metadata
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: ACL-filtered document metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [documents]
+      operationId: uploadDocument
+      summary: Upload a document for asynchronous ingestion
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadDocumentRequest'
+      responses:
+        '200':
+          description: Upload deduplicated to an existing document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentUploadResponse'
+        '202':
+          description: Document accepted and queued for ingestion.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentUploadResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}:
+    get:
+      tags: [documents]
+      operationId: getDocument
+      summary: Get visible document metadata
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Document metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     sessionCookie:
@@ -547,6 +797,14 @@ components:
       required: true
       schema:
         type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
     InvitationIdentifier:
       name: identifier
       in: path
@@ -556,6 +814,20 @@ components:
         maxLength: 128
     UserId:
       name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CollectionId:
+      name: collection_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DocumentId:
+      name: document_id
       in: path
       required: true
       schema:
@@ -624,9 +896,15 @@ components:
     PayloadTooLarge:
       description: Request body exceeds the configured maximum size.
       content:
-        text/plain:
+        application/json:
           schema:
-            type: string
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnsupportedMediaType:
+      description: The uploaded file type is not supported.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
     ServiceUnavailable:
       description: Dependency unavailable.
       content:
@@ -955,6 +1233,178 @@ components:
           minLength: 1
           maxLength: 64
           pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+    Collection:
+      type: object
+      required: [id, name, chunk_size, chunk_overlap, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        chunk_size:
+          type: integer
+          minimum: 128
+          maximum: 2048
+          default: 512
+        chunk_overlap:
+          type: integer
+          minimum: 0
+          maximum: 512
+          default: 64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CollectionList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Collection'
+        next_cursor:
+          type: [string, 'null']
+    CreateCollectionRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        chunk_size:
+          type: integer
+          minimum: 128
+          maximum: 2048
+        chunk_overlap:
+          type: integer
+          minimum: 0
+          maximum: 512
+    UpdateCollectionRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        chunk_size:
+          type: integer
+          minimum: 128
+          maximum: 2048
+        chunk_overlap:
+          type: integer
+          minimum: 0
+          maximum: 512
+    DocumentStatus:
+      type: string
+      enum: [queued, processing, ready, failed]
+    Document:
+      type: object
+      required:
+        [id, collection_id, title, original_filename, mime_type, size_bytes,
+         content_hash, status, allowed_roles, metadata, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        collection_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        original_filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        mime_type:
+          type: string
+          maxLength: 120
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 26214400
+        content_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        allowed_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 64
+        metadata:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    DocumentList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Document'
+        next_cursor:
+          type: [string, 'null']
+    UploadDocumentRequest:
+      type: object
+      required: [file, collection_id]
+      additionalProperties: false
+      properties:
+        file:
+          type: string
+          format: binary
+          description: PDF, DOCX, Markdown, HTML, or plain text file up to 25 MiB.
+        collection_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        acl_roles:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 64
+        metadata:
+          type: string
+          maxLength: 8192
+          description: JSON object serialized as a multipart field.
+    DocumentUploadResponse:
+      allOf:
+        - $ref: '#/components/schemas/Document'
+        - type: object
+          required: [deduplicated]
+          properties:
+            deduplicated:
+              type: boolean
     AuditEvent:
       type: object
       required: [id, created_at, actor_type, actor_id, action, result, request_id]

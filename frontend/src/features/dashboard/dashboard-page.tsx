@@ -16,7 +16,8 @@ const foundations = [
   {
     icon: Database,
     title: "Knowledge base",
-    description: "Document ingestion will land in the next phase.",
+    description: "Manage collections and prepare document ingestion.",
+    href: "/collections",
   },
   {
     icon: BookOpen,
@@ -60,7 +61,7 @@ export function DashboardPage() {
             {href && (
               <CardContent>
                 <Link to={href} className="text-sm font-medium text-primary hover:underline">
-                  Open members
+                  Open {title.toLowerCase()}
                 </Link>
               </CardContent>
             )}

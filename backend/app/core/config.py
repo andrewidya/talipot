@@ -23,11 +23,22 @@ class Settings(BaseSettings):
     session_absolute_days: int = 7
     session_heartbeat_minutes: int = 5
     request_body_max_bytes: int = Field(default=64 * 1024, gt=0, le=10 * 1024 * 1024)
+    storage_backend: str = "local"
+    storage_path: str = ".data/documents"
+    upload_max_bytes: int = Field(default=25 * 1024 * 1024, gt=0, le=25 * 1024 * 1024)
+    metadata_max_bytes: int = Field(default=8192, gt=0, le=8192)
+    idempotency_ttl_hours: int = Field(default=24, gt=0, le=168)
+    idempotency_key_max_length: int = Field(default=128, gt=0, le=128)
+    collection_name_max_length: int = Field(default=120, gt=0, le=120)
+    collection_chunk_size_default: int = Field(default=512, ge=128, le=2048)
+    collection_chunk_overlap_default: int = Field(default=64, ge=0, le=512)
     invitation_expiry_days: int = 7
     login_rate_limit_attempts: int = 5
     login_rate_limit_window_seconds: int = 900
     invitation_rate_limit_attempts: int = 10
     invitation_rate_limit_window_seconds: int = 900
+    upload_rate_limit_attempts: int = 30
+    upload_rate_limit_window_seconds: int = 900
 
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),

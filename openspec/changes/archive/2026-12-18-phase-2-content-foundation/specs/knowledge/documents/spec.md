@@ -1,0 +1,147 @@
+# Spec Delta
+
+## Purpose
+
+Provides secure tenant-scoped document intake and metadata visibility, establishing
+the durable upload, ACL, deduplication, and private-storage contract for ingestion.
+
+## ADDED Requirements
+
+### Requirement: Supported documents can be uploaded asynchronously
+
+The system SHALL accept multipart uploads for PDF, DOCX, Markdown, HTML, and plain
+text files up to 25 MiB. A new accepted upload SHALL return `202` with document
+status `queued` and an associated queued ingestion job.
+
+#### Scenario: Upload a supported document
+
+- **WHEN** an authorized principal uploads a valid supported file to an existing collection
+- **THEN** the system creates the document and queued job atomically and returns the queued document
+
+#### Scenario: Unsupported media is rejected
+
+- **WHEN** an upload has an unsupported extension or MIME content that fails the allowlist and sniffing checks
+- **THEN** the system returns `415` and persists neither a document nor an ingestion job
+
+#### Scenario: Oversized upload is rejected
+
+- **WHEN** an upload exceeds 25 MiB
+- **THEN** the system returns `413` before persistence and does not retain the raw file
+
+### Requirement: Upload metadata is validated and bounded
+
+The system SHALL sanitize client filenames, compute the content hash from received
+bytes, bound titles and JSON metadata, and reject empty files or malformed metadata.
+Clients MUST NOT supply or override the stored content hash or storage key.
+
+#### Scenario: Unsafe filename is normalized
+
+- **WHEN** a valid upload contains path separators or traversal segments in its filename
+- **THEN** the stored metadata contains a safe display filename and the generated storage key contains no client path
+
+#### Scenario: Malformed metadata is rejected
+
+- **WHEN** an upload supplies invalid JSON metadata or metadata exceeding the documented serialized limit
+- **THEN** the system returns a validation error and creates no document or job
+
+#### Scenario: Client hash is ignored
+
+- **WHEN** a client attempts to provide a content hash or storage key in the request
+- **THEN** the system rejects the unknown field or ignores no client-controlled value in favor of the server-computed hash and key
+
+### Requirement: Document content-hash deduplication is tenant and collection scoped
+
+The system SHALL deduplicate uploads by `(tenant_id, collection_id, content_hash)`.
+A duplicate SHALL return the existing document with `deduplicated: true` and MUST
+NOT create another document, raw object, or ingestion job.
+
+#### Scenario: Duplicate upload returns the existing document
+
+- **WHEN** the same bytes are uploaded to the same collection in the same tenant
+- **THEN** the system returns the existing document, marks the response as deduplicated, and creates no new job
+
+#### Scenario: Same bytes in another collection are accepted
+
+- **WHEN** identical bytes are uploaded to a different collection in the same tenant
+- **THEN** the system creates a separate document and queued ingestion job
+
+#### Scenario: Same bytes in another tenant are isolated
+
+- **WHEN** identical bytes are uploaded by a principal in another tenant
+- **THEN** the system creates or resolves only a document in that other tenant and exposes no first-tenant resource
+
+### Requirement: Document metadata visibility follows ACL and role policy
+
+Owners and admins MAY list and read all document metadata in their tenant, with the
+access audited. Editors and viewers SHALL only see documents whose `allowed_roles`
+overlap their ACL roles. Metadata visibility MUST NOT grant access to raw content or
+future chunks.
+
+#### Scenario: Viewer lists only visible metadata
+
+- **WHEN** a viewer lists documents with ACL roles that do not include one document's labels
+- **THEN** the hidden document is omitted without a hidden-resource indicator
+
+#### Scenario: Viewer reads a hidden document
+
+- **WHEN** a viewer requests metadata for a document with no ACL overlap
+- **THEN** the system returns `404` without document metadata or content
+
+#### Scenario: Admin metadata access is audited
+
+- **WHEN** an admin reads metadata for a document outside the admin's ACL roles
+- **THEN** the system returns metadata but records a tenant-scoped audit event
+
+### Requirement: Upload ACL labels are validated at the write boundary
+
+Every document SHALL have a non-empty `allowed_roles` array. Labels MUST exist in the
+current tenant. Editors may assign only labels they hold; owners and admins may assign
+any existing tenant label. No upload may supply tenant identity or bypass tenant scope.
+
+#### Scenario: Editor assigns held labels
+
+- **WHEN** an editor uploads a document using labels held by that editor
+- **THEN** the upload is accepted with those labels
+
+#### Scenario: Editor assigns an unheld label
+
+- **WHEN** an editor uploads a document using a valid tenant label not held by the editor
+- **THEN** the system returns `403` and creates no document or job
+
+#### Scenario: Unknown label is rejected
+
+- **WHEN** any principal uploads a document with a label absent from the current tenant registry
+- **THEN** the system returns a validation error and creates no document or job
+
+### Requirement: Document and job state are durable and consistent
+
+Documents and ingestion jobs SHALL persist only `queued`, `processing`, `ready`, or
+`failed` statuses. Phase 2 SHALL create new documents and jobs in `queued`; a document
+MUST NOT be reported as ready by the upload path.
+
+#### Scenario: New document starts queued
+
+- **WHEN** a new upload transaction commits
+- **THEN** the document and its ingestion job both have status `queued`
+
+#### Scenario: Upload transaction fails
+
+- **WHEN** document, job, or required audit persistence fails before commit
+- **THEN** the transaction rolls back and no document, job, or raw object remains authoritative
+
+### Requirement: Raw document objects are private
+
+Raw files SHALL be stored under server-generated tenant-prefixed keys through the
+storage contract. The HTTP API MUST NOT expose a public path or unauthenticated raw
+file access, and storage failures MUST not produce a committed document without a
+corresponding stored object.
+
+#### Scenario: Unauthenticated raw-file access
+
+- **WHEN** an unauthenticated client guesses a storage path
+- **THEN** the request cannot retrieve the raw file
+
+#### Scenario: Storage write fails
+
+- **WHEN** the storage backend cannot persist the uploaded bytes
+- **THEN** the request fails generically and no document or queued job is committed

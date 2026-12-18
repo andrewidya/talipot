@@ -1,6 +1,6 @@
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.core.rate_limit import LoginRateLimiter
+from app.core.rate_limit import DatabaseRateLimiter, LoginRateLimiter
 from app.core.request_id import resolve_request_id
 from app.core.security import (
     generate_secret,
@@ -9,6 +9,7 @@ from app.core.security import (
     normalize_email,
     verify_password,
 )
+from app.db.session import SessionLocal
 
 
 def test_passwords_are_hashed_and_verified() -> None:
@@ -49,6 +50,15 @@ def test_rate_limiter_evicts_oldest_keys() -> None:
 
     assert len(limiter._failures) == 2
     assert "first" not in limiter._failures
+
+
+def test_database_rate_limiter_is_shared_across_instances(db_session) -> None:
+    key = "test-upload-ip:127.0.0.1"
+    first_worker = DatabaseRateLimiter(SessionLocal, attempts=1, window_seconds=60)
+    restarted_worker = DatabaseRateLimiter(SessionLocal, attempts=1, window_seconds=60)
+
+    assert first_worker.consume([key]) is None
+    assert restarted_worker.consume([key]) is not None
 
 
 def test_app_error_has_stable_fields() -> None:

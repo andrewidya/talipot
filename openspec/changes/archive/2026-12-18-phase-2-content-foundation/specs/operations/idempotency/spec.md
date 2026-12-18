@@ -1,0 +1,88 @@
+# Spec Delta
+
+## Purpose
+
+Provides reliable replay protection for content-foundation mutations when clients
+retry collection creation or multipart document uploads.
+
+## ADDED Requirements
+
+### Requirement: Idempotency keys are tenant and route scoped
+
+The system SHALL scope each idempotency record by authenticated tenant, route, and
+client key. A client-supplied key MUST NOT select or replay a result from another
+tenant or endpoint.
+
+#### Scenario: Same key on different routes
+
+- **WHEN** a client reuses one key on collection creation and document upload
+- **THEN** the system treats the requests as separate idempotency scopes
+
+#### Scenario: Cross-tenant key reuse
+
+- **WHEN** the same key is used by principals in two tenants
+- **THEN** each tenant receives only the result created within its own tenant scope
+
+### Requirement: Identical retries replay the committed response
+
+For supported mutations, a repeated request with the same scoped key and identical
+request hash SHALL replay the stored status and response body without executing the
+mutation again. Records SHALL expire after 24 hours.
+
+#### Scenario: Collection creation is retried
+
+- **WHEN** a client retries a committed collection creation with the same key and payload
+- **THEN** the system returns the original response and creates only one collection
+
+#### Scenario: Upload is retried
+
+- **WHEN** a client retries a committed document upload with the same key and multipart payload
+- **THEN** the system returns the original response and creates no second document or job
+
+#### Scenario: Expired key is reused
+
+- **WHEN** a client reuses a key after its 24-hour retention period
+- **THEN** the system treats the request as a new operation subject to current validation
+
+### Requirement: Payload mismatch returns a conflict
+
+The system MUST compare a repeated request's canonical request hash with the stored
+hash. Reusing a scoped key with a different payload SHALL return `409 conflict` and
+MUST NOT mutate any resource.
+
+#### Scenario: Key is reused with changed collection data
+
+- **WHEN** a client changes the collection name while reusing an existing key
+- **THEN** the system returns `409` and creates no additional collection
+
+#### Scenario: Key is reused with changed file bytes
+
+- **WHEN** a client changes uploaded bytes or relevant multipart fields while reusing an existing key
+- **THEN** the system returns `409` and creates no additional document or job
+
+### Requirement: Idempotency reservations are transactionally safe
+
+Concurrent identical requests SHALL serialize so one request owns the mutation and
+later requests replay its committed result. If the owning transaction rolls back,
+the reservation SHALL not prevent a later request from executing.
+
+#### Scenario: Concurrent identical uploads
+
+- **WHEN** two requests with the same tenant, route, key, and payload arrive concurrently
+- **THEN** exactly one document and job are created and both callers receive the committed result
+
+#### Scenario: Owning transaction fails
+
+- **WHEN** the transaction holding an idempotency reservation fails before commit
+- **THEN** the reservation is released by rollback and a later retry may execute normally
+
+### Requirement: Idempotency records do not retain sensitive upload content
+
+Stored idempotency data SHALL contain only the request hash, response status, response
+body, scope, and expiry. It MUST NOT contain raw file bytes, secrets, authorization
+headers, or full document content.
+
+#### Scenario: Upload replay data is inspected
+
+- **WHEN** an idempotency record exists for a document upload
+- **THEN** its persisted fields contain no raw bytes, bearer/session credentials, or document body

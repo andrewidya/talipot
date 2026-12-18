@@ -7,8 +7,9 @@ It provides document ingestion, indexing, scoped retrieval, citations, access
 control, and observability. Answer generation and chat orchestration are outside
 the product boundary.
 
-> Status: Pre-MVP. The repository currently contains the Phase 1 foundation and
-> authentication baseline. Content ingestion and retrieval are still planned.
+> Status: Pre-MVP. Phases 1 and 2 are complete, covering the authentication
+> foundation and content upload and metadata foundation. Ingestion and retrieval
+> are still planned.
 
 ## Current Status
 
@@ -23,11 +24,14 @@ Implemented:
 - Contract-first REST API foundation
 - React admin console foundation
 - PostgreSQL + pgvector development setup
+- Tenant-scoped collections with chunking configuration
+- Multipart document uploads with validation, private storage, deduplication, and
+  idempotency
+- Collections and Documents admin console pages
 
 Planned for the MVP:
 
-- Collections and document uploads
-- Asynchronous ingestion pipeline
+- Asynchronous ingestion pipeline and PostgreSQL worker queue
 - PDF, DOCX, Markdown, HTML, and plain-text parsing
 - Chunking and embeddings
 - Hybrid retrieval with pgvector and keyword search

@@ -1,4 +1,4 @@
-import { LayoutDashboard, Menu, Users } from "lucide-react"
+import { Database, FileText, LayoutDashboard, Menu, Users } from "lucide-react"
 import { NavLink } from "react-router"
 
 import { Button } from "@/components/ui/button"
@@ -43,6 +43,38 @@ export function MobileNav() {
             }
           >
             <LayoutDashboard className="size-4" /> Dashboard
+          </SheetClose>
+          <SheetClose
+            render={
+              <NavLink
+                to="/collections"
+                className={({ isActive }) =>
+                  cn(
+                    "flex h-10 items-center gap-3 rounded-md px-3 text-sm text-sidebar-foreground",
+                    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    isActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                  )
+                }
+              />
+            }
+          >
+            <Database className="size-4" /> Collections
+          </SheetClose>
+          <SheetClose
+            render={
+              <NavLink
+                to="/documents"
+                className={({ isActive }) =>
+                  cn(
+                    "flex h-10 items-center gap-3 rounded-md px-3 text-sm text-sidebar-foreground",
+                    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    isActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                  )
+                }
+              />
+            }
+          >
+            <FileText className="size-4" /> Documents
           </SheetClose>
           <SheetClose
             render={

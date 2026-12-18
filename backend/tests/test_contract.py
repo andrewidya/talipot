@@ -2,6 +2,8 @@ from pathlib import Path
 
 import yaml
 
+from app.main import app
+
 CONTRACT_PATH = Path(__file__).parents[2] / "contracts" / "openapi.yaml"
 
 
@@ -27,6 +29,10 @@ def test_phase_one_contract_exposes_required_surface() -> None:
         "/v1/members/{user_id}",
         "/v1/acl-labels",
         "/v1/audit-events",
+        "/v1/collections",
+        "/v1/collections/{collection_id}",
+        "/v1/documents",
+        "/v1/documents/{document_id}",
     }
     assert required_paths <= contract["paths"].keys()
 
@@ -44,6 +50,19 @@ def test_contract_bounds_sensitive_inputs_and_declares_failure_responses() -> No
         schemas["CreateInvitationRequest"]["properties"]["acl_roles"]["maxItems"] == 64
     )
     assert schemas["MemberList"]["properties"]["items"]["maxItems"] == 100
+    assert schemas["UploadDocumentRequest"]["properties"]["file"]["format"] == "binary"
+    assert (
+        schemas["UploadDocumentRequest"]["properties"]["metadata"]["maxLength"] == 8192
+    )
+    assert schemas["Document"]["properties"]["size_bytes"]["maximum"] == 26214400
+    assert schemas["DocumentStatus"]["enum"] == [
+        "queued",
+        "processing",
+        "ready",
+        "failed",
+    ]
+    assert "IdempotencyKey" in contract["components"]["parameters"]
+    assert "UnsupportedMediaType" in responses
     assert "InternalServerError" in responses
     assert "PayloadTooLarge" in responses
 
@@ -75,3 +94,52 @@ def test_contract_marks_sensitive_responses_non_cacheable() -> None:
         "ReferrerPolicy"
     )
     assert accept_response["headers"]["Cache-Control"]["$ref"].endswith("NoStore")
+
+
+def test_content_contract_declares_mutation_security_and_upload_failures() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+
+    collection_create = contract["paths"]["/v1/collections"]["post"]
+    collection_update = contract["paths"]["/v1/collections/{collection_id}"]["patch"]
+    document_upload = contract["paths"]["/v1/documents"]["post"]
+
+    assert collection_create["security"] == [{"sessionCookie": []}]
+    assert collection_update["security"] == [{"sessionCookie": []}]
+    assert document_upload["security"] == [{"sessionCookie": []}]
+    assert any(
+        parameter["$ref"].endswith("CsrfToken")
+        for parameter in collection_create["parameters"]
+    )
+    assert any(
+        parameter["$ref"].endswith("IdempotencyKey")
+        for parameter in document_upload["parameters"]
+    )
+    assert "202" in document_upload["responses"]
+    assert "200" in document_upload["responses"]
+    assert "415" in document_upload["responses"]
+
+
+def test_runtime_content_openapi_matches_contract_operations() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    runtime = app.openapi()
+    content_operations = [
+        ("/v1/collections", "get"),
+        ("/v1/collections", "post"),
+        ("/v1/collections/{collection_id}", "get"),
+        ("/v1/collections/{collection_id}", "patch"),
+        ("/v1/collections/{collection_id}", "delete"),
+        ("/v1/documents", "get"),
+        ("/v1/documents", "post"),
+        ("/v1/documents/{document_id}", "get"),
+    ]
+
+    for path, method in content_operations:
+        expected = contract["paths"][path][method]
+        actual = runtime["paths"][path][method]
+        assert actual["operationId"] == expected["operationId"]
+        assert set(actual["responses"]) == set(expected["responses"])
+
+    assert (
+        runtime["paths"]["/v1/documents"]["post"]["responses"]["413"]["content"]
+        == contract["components"]["responses"]["PayloadTooLarge"]["content"]
+    )

@@ -1,4 +1,5 @@
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +9,7 @@ from app.api.deps import get_db
 from app.core.rbac import Principal
 from app.core.security import hash_password
 from app.main import app
+from app.models.audit_event import AuditEvent
 from app.models.membership import Membership
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -152,3 +154,85 @@ def test_audit_endpoint_denies_viewers_and_returns_events(db_session) -> None:
             assert client.get("/v1/audit-events").status_code == 403
     finally:
         app.dependency_overrides.clear()
+
+
+def test_content_mutations_and_denials_are_auditable(db_session) -> None:
+    tenant, owner, _ = _seed_members(db_session)
+    record_event(
+        db_session,
+        tenant_id=tenant.id,
+        actor_type="user",
+        actor_id=str(owner.id),
+        action="collection.created",
+        result="ok",
+        request_id="req-collection",
+        resource_type="collection",
+        resource_id="collection-id",
+    )
+    record_event(
+        db_session,
+        tenant_id=tenant.id,
+        actor_type="user",
+        actor_id=str(owner.id),
+        action="document.uploaded",
+        result="ok",
+        request_id="req-document",
+        resource_type="document",
+        resource_id="document-id",
+        metadata={"deduplicated": False, "document_content": "must-not-persist"},
+    )
+    record_event(
+        db_session,
+        tenant_id=tenant.id,
+        actor_type="user",
+        actor_id=str(owner.id),
+        action="authorization.denied",
+        result="denied",
+        request_id="req-denied",
+        resource_type="document",
+        resource_id="hidden-document",
+    )
+    db_session.commit()
+
+    events = db_session.query(AuditEvent).all()
+    actions = {event.action for event in events}
+    assert {
+        "collection.created",
+        "document.uploaded",
+        "authorization.denied",
+    } <= actions
+    uploaded = next(event for event in events if event.action == "document.uploaded")
+    assert uploaded.event_metadata["document_content"] == "[REDACTED]"
+
+
+def test_authenticated_content_denials_are_audited(db_session) -> None:
+    tenant, owner, _ = _seed_members(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as client:
+            assert (
+                client.post(
+                    "/v1/auth/login",
+                    json={"email": owner.email, "password": "owner password"},
+                ).status_code
+                == 200
+            )
+            csrf = client.get("/v1/auth/csrf").json()["csrf_token"]
+            assert client.get(f"/v1/collections/{uuid4()}").status_code == 404
+            assert (
+                client.post(
+                    "/v1/collections",
+                    headers={"X-CSRF-Token": csrf},
+                    json={"name": "   "},
+                ).status_code
+                == 422
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    denied_events = db_session.query(AuditEvent).filter_by(
+        tenant_id=tenant.id,
+        action="authorization.denied",
+    )
+    codes = {event.event_metadata["code"] for event in denied_events}
+    assert {"not_found", "validation_error"} <= codes

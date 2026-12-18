@@ -14,12 +14,23 @@ Phase 1, `phase-1-foundation-auth`, is complete:
 - Frontend shell, login, invitation acceptance, members, dashboard, and design preview.
 - PostgreSQL + pgvector development database and migration baseline.
 
+Phase 2, `phase-2-content-foundation`, is complete and archived:
+
+- Tenant-scoped collections and documents with chunking configuration, multipart
+  upload, metadata, ACL assignment, and audit events.
+- Upload safety, private local storage abstraction, SHA-256 deduplication, and
+  24-hour idempotency.
+- Collections and Documents frontend pages with upload progress, duplicate, error,
+  forbidden, and metadata states.
+- OpenAPI contract updates, migrations, generated clients, and backend/frontend tests.
+
 Primary references: `openspec/changes/archive/2026-12-16-phase-1-foundation-auth/`,
+`openspec/changes/archive/2026-12-18-phase-2-content-foundation/`,
 `docs/product.md`, `docs/architecture.md`, `docs/security.md`, and
 `docs/rbac-matrix.md`.
 
-A clean baseline commit exists on `master` and `develop`. Active feature work
-starts from `develop` in a dedicated sibling worktree.
+Phase 2 is integrated into `develop`. Active feature work starts from `develop`
+in a dedicated sibling worktree.
 
 ## Gate 1: Policy and Baseline
 
@@ -40,7 +51,10 @@ Gate 1 decisions are accepted and recorded in
 
 ## Phase 2: Content Foundation
 
-Suggested OpenSpec change: `phase-2-content-foundation`.
+Status: Complete. Archived at
+`openspec/changes/archive/2026-12-18-phase-2-content-foundation/`.
+
+OpenSpec change: `phase-2-content-foundation`.
 
 ### Backend
 
@@ -71,6 +85,10 @@ Suggested OpenSpec change: `phase-2-content-foundation`.
 
 References: `docs/api-conventions.md` Uploads and Idempotency sections;
 `docs/architecture.md` Data Model and Ingestion Pipeline sections.
+
+Verification: 87 backend tests and 36 frontend tests passed; contract lint and
+generation, Ruff, typecheck, production build, Alembic checks, and `npm audit`
+passed. `pip-audit` and `gitleaks` were unavailable in the environment.
 
 ## Phase 3: Ingestion Pipeline
 
@@ -250,7 +268,7 @@ The first MVP is complete when:
 
 ## Immediate Next Step
 
-1. Create branch `feature/content-foundation` from `develop` with worktree
-   `../rag_brain-wt/content-foundation`.
-2. Create the `phase-2-content-foundation` OpenSpec proposal in that worktree.
+1. Create branch `feature/ingestion-pipeline` from `develop` with worktree
+   `../rag_brain-wt/ingestion-pipeline`.
+2. Create the `phase-3-ingestion-pipeline` OpenSpec proposal in that worktree.
 3. Complete its contract, design, specs, and tasks before implementation.

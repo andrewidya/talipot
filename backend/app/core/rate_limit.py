@@ -1,6 +1,14 @@
 from collections import defaultdict, deque
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from threading import Lock
 from time import monotonic
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.models.rate_limit_bucket import RateLimitBucket
 
 
 class LoginRateLimiter:
@@ -56,3 +64,84 @@ class LoginRateLimiter:
         cutoff = now - self.window_seconds
         while failures and failures[0] <= cutoff:
             failures.popleft()
+
+    def consume(self, keys: list[str]) -> int | None:
+        retry_after = self.retry_after(keys)
+        if retry_after is not None:
+            return retry_after
+        self.record_failure(keys)
+        return None
+
+
+class DatabaseRateLimiter:
+    """A fixed-window limiter whose state is shared by all app processes."""
+
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        *,
+        attempts: int,
+        window_seconds: int,
+    ) -> None:
+        self.session_factory = session_factory
+        self.attempts = attempts
+        self.window_seconds = window_seconds
+
+    def consume(self, keys: list[str]) -> int | None:
+        now = datetime.now(UTC)
+        with self.session_factory() as db:
+            self._ensure_buckets(db, keys, now)
+            buckets = self._lock_buckets(db, keys)
+            retry_after = self._retry_after(buckets, now)
+            if retry_after is not None:
+                db.rollback()
+                return retry_after
+            for bucket in buckets:
+                if now - bucket.window_started >= timedelta(
+                    seconds=self.window_seconds
+                ):
+                    bucket.window_started = now
+                    bucket.attempts = 0
+                bucket.attempts += 1
+                bucket.updated_at = now
+            db.commit()
+        return None
+
+    def _ensure_buckets(self, db: Session, keys: list[str], now: datetime) -> None:
+        for key in keys:
+            db.execute(
+                insert(RateLimitBucket)
+                .values(
+                    bucket_key=key,
+                    window_started=now,
+                    attempts=0,
+                    updated_at=now,
+                )
+                .on_conflict_do_nothing(index_elements=[RateLimitBucket.bucket_key])
+            )
+
+    def _lock_buckets(self, db: Session, keys: list[str]) -> list[RateLimitBucket]:
+        return list(
+            db.scalars(
+                select(RateLimitBucket)
+                .where(RateLimitBucket.bucket_key.in_(keys))
+                .with_for_update()
+            ).all()
+        )
+
+    def _retry_after(self, buckets: list[RateLimitBucket], now: datetime) -> int | None:
+        retry_after: int | None = None
+        for bucket in buckets:
+            if (
+                now - bucket.window_started < timedelta(seconds=self.window_seconds)
+                and bucket.attempts >= self.attempts
+            ):
+                wait = max(
+                    1,
+                    int(
+                        self.window_seconds
+                        - (now - bucket.window_started).total_seconds()
+                    ),
+                )
+                retry_after = max(retry_after or 0, wait)
+        return retry_after

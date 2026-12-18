@@ -1,12 +1,27 @@
 from fastapi import APIRouter
 
-from app.api.v1 import acl_labels, audit, auth, invitations, members, workspace
+from app.api.v1 import (
+    acl_labels,
+    audit,
+    auth,
+    collections,
+    documents,
+    invitations,
+    members,
+    workspace,
+)
 from app.core.config import get_settings
 
-router = APIRouter(max_body_size=get_settings().request_body_max_bytes)
+settings = get_settings()
+router = APIRouter(max_body_size=settings.request_body_max_bytes)
+# Multipart framing adds a small amount of overhead beyond the raw file limit.
+content_router = APIRouter()
 router.include_router(auth.router)
 router.include_router(invitations.router)
 router.include_router(workspace.router)
 router.include_router(members.router)
 router.include_router(acl_labels.router)
 router.include_router(audit.router)
+router.include_router(collections.router)
+router.include_router(documents.router)
+content_router.include_router(documents.upload_router)
