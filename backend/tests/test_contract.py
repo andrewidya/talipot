@@ -12,6 +12,7 @@ def test_phase_one_contract_exposes_required_surface() -> None:
 
     assert contract["openapi"] == "3.1.0"
     assert "sessionCookie" in contract["components"]["securitySchemes"]
+    assert "bearerApiKey" in contract["components"]["securitySchemes"]
     assert "ErrorEnvelope" in contract["components"]["schemas"]
 
     required_paths = {
@@ -33,6 +34,7 @@ def test_phase_one_contract_exposes_required_surface() -> None:
         "/v1/collections/{collection_id}",
         "/v1/documents",
         "/v1/documents/{document_id}",
+        "/v1/search",
     }
     assert required_paths <= contract["paths"].keys()
 
@@ -94,6 +96,54 @@ def test_contract_marks_sensitive_responses_non_cacheable() -> None:
         "ReferrerPolicy"
     )
     assert accept_response["headers"]["Cache-Control"]["$ref"].endswith("NoStore")
+
+
+def test_phase_four_search_contract_is_bounded_and_redacted() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    operation = contract["paths"]["/v1/search"]["post"]
+    schemas = contract["components"]["schemas"]
+
+    assert operation["operationId"] == "searchContent"
+    assert operation["security"] == [{"sessionCookie": []}, {"bearerApiKey": []}]
+    assert set(operation["responses"]) >= {
+        "200",
+        "401",
+        "403",
+        "404",
+        "422",
+        "429",
+        "500",
+        "503",
+    }
+    assert operation["responses"]["200"]["headers"]["Cache-Control"]["$ref"].endswith(
+        "NoStore"
+    )
+
+    request = schemas["SearchRequest"]
+    assert request["properties"]["query"]["minLength"] == 1
+    assert request["properties"]["query"]["maxLength"] == 2000
+    assert request["properties"]["collection_ids"]["maxItems"] == 20
+    assert request["properties"]["collection_ids"]["uniqueItems"] is True
+    assert request["properties"]["top_k"]["default"] == 8
+    assert request["properties"]["top_k"]["maximum"] == 50
+    assert request["properties"]["rerank"]["default"] is False
+
+    result = schemas["SearchResult"]
+    assert {
+        "content",
+        "citation",
+        "allowed_roles",
+        "final_score",
+        "vector_score",
+        "keyword_score",
+        "rrf_score",
+        "rerank_score",
+    } <= set(result["required"])
+    assert result["properties"]["citation"]["pattern"].startswith("^document:")
+    assert result["properties"]["final_score"]["maximum"] == 1
+    assert result["properties"]["rerank_score"]["maximum"] == 1
+    assert "embedding" not in result["properties"]
+    assert "embedding_vector" not in result["properties"]
 
 
 def test_content_contract_declares_mutation_security_and_upload_failures() -> None:
@@ -238,6 +288,7 @@ def test_runtime_content_openapi_matches_contract_operations() -> None:
         ("/v1/documents/{document_id}/reindex", "post"),
         ("/v1/documents/{document_id}/chunks", "get"),
         ("/v1/documents/{document_id}/chunks/{chunk_id}", "get"),
+        ("/v1/search", "post"),
     ]
 
     for path, method in content_operations:

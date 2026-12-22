@@ -13,6 +13,11 @@ EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
 EMBEDDING_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 EMBEDDING_DIMENSION = 384
 EMBEDDING_PREFIX = "passage: "
+QUERY_EMBEDDING_PREFIX = "query: "
+RERANKER_MODEL = "BAAI/bge-reranker-v2-m3-int8"
+RERANKER_REVISION = "6f5ff65298512715a1e669753bc754d2bc8f367b"
+RERANKER_ARTIFACT_PATH = ".data/models/bge-reranker-v2-m3-int8"
+RERANKER_MANIFEST_PATH = ".data/models/bge-reranker-v2-m3-int8/manifest.json"
 
 
 class Settings(BaseSettings):
@@ -69,6 +74,19 @@ class Settings(BaseSettings):
         min_length=1,
         max_length=512,
     )
+    reranker_model: str = Field(default=RERANKER_MODEL, min_length=1, max_length=128)
+    reranker_revision: str = Field(
+        default=RERANKER_REVISION, min_length=1, max_length=128
+    )
+    reranker_artifact_path: str = Field(
+        default=RERANKER_ARTIFACT_PATH, min_length=1, max_length=512
+    )
+    reranker_manifest_path: str = Field(
+        default=RERANKER_MANIFEST_PATH, min_length=1, max_length=512
+    )
+    reranker_batch_size: int = Field(default=16, ge=1, le=64)
+    retrieval_rate_limit_attempts: int = Field(default=30, ge=1, le=1000)
+    retrieval_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
     invitation_expiry_days: int = 7
     login_rate_limit_attempts: int = 5
     login_rate_limit_window_seconds: int = 900
@@ -97,14 +115,7 @@ class Settings(BaseSettings):
                 "INGESTION_RETRY_MAX_SECONDS must be at least "
                 "INGESTION_RETRY_BASE_SECONDS"
             )
-        if self.embedding_model != EMBEDDING_MODEL:
-            errors.append("EMBEDDING_MODEL is not an approved profile")
-        if self.embedding_revision != EMBEDDING_REVISION:
-            errors.append("EMBEDDING_REVISION is not the approved profile revision")
-        if self.embedding_dimension != EMBEDDING_DIMENSION:
-            errors.append(f"EMBEDDING_DIMENSION must be {EMBEDDING_DIMENSION}")
-        if self.embedding_prefix != EMBEDDING_PREFIX:
-            errors.append("EMBEDDING_PREFIX must be 'passage: '")
+        errors.extend(_validate_model_profiles(self))
         if errors:
             raise ValueError("Invalid ingestion configuration: " + "; ".join(errors))
         return self
@@ -153,3 +164,20 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def _validate_model_profiles(settings: Settings) -> list[str]:
+    errors: list[str] = []
+    if settings.embedding_model != EMBEDDING_MODEL:
+        errors.append("EMBEDDING_MODEL is not an approved profile")
+    if settings.embedding_revision != EMBEDDING_REVISION:
+        errors.append("EMBEDDING_REVISION is not the approved profile revision")
+    if settings.embedding_dimension != EMBEDDING_DIMENSION:
+        errors.append(f"EMBEDDING_DIMENSION must be {EMBEDDING_DIMENSION}")
+    if settings.embedding_prefix != EMBEDDING_PREFIX:
+        errors.append("EMBEDDING_PREFIX must be 'passage: '")
+    if settings.reranker_model != RERANKER_MODEL:
+        errors.append("RERANKER_MODEL is not an approved profile")
+    if settings.reranker_revision != RERANKER_REVISION:
+        errors.append("RERANKER_REVISION is not the approved profile revision")
+    return errors

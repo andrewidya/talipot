@@ -553,6 +553,93 @@ export interface ChunkList {
   next_cursor: string | null;
 }
 
+export interface SearchRequest {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  query: string;
+  /** @maxItems 20 */
+  collection_ids?: string[];
+  /**
+     * @minimum 1
+     * @maximum 50
+     */
+  top_k?: number;
+  rerank?: boolean;
+}
+
+export interface SearchResult {
+  chunk_id: string;
+  document_id: string;
+  collection_id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  document_title: string;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     */
+  chunk_index: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  page_start: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  page_end: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 65536
+     */
+  content: string;
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.minLength 1
+     * @items.maxLength 64
+     */
+  allowed_roles: string[];
+  /** @pattern ^document:[0-9a-fA-F-]{36}#chunk:[0-9]+$ */
+  citation: string;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  final_score: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     * @nullable
+     */
+  vector_score: number | null;
+  /**
+     * @minimum 0
+     * @maximum 1
+     * @nullable
+     */
+  keyword_score: number | null;
+  /** @minimum 0 */
+  rrf_score: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     * @nullable
+     */
+  rerank_score: number | null;
+}
+
+export interface SearchResponse {
+  /** @maxItems 50 */
+  results: SearchResult[];
+  rerank_applied: boolean;
+}
+
 export interface UploadDocumentRequest {
   /** PDF, DOCX, Markdown, HTML, or plain text file up to 25 MiB. */
   file: Blob | File;
@@ -4606,3 +4693,139 @@ export function useGetDocumentChunk<TData = Awaited<ReturnType<typeof getDocumen
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+
+
+
+
+
+
+export type searchContentResponse200 = {
+  data: SearchResponse
+  status: 200
+}
+
+export type searchContentResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type searchContentResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type searchContentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type searchContentResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type searchContentResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type searchContentResponse429 = {
+  data: RateLimitedResponse
+  status: 429
+}
+
+export type searchContentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type searchContentResponse503 = {
+  data: ServiceUnavailableResponse
+  status: 503
+}
+
+export type searchContentResponseSuccess = (searchContentResponse200) & {
+  headers: Headers;
+};
+export type searchContentResponseError = (searchContentResponse401 | searchContentResponse403 | searchContentResponse404 | searchContentResponse413 | searchContentResponse422 | searchContentResponse429 | searchContentResponse500 | searchContentResponse503) & {
+  headers: Headers;
+};
+
+export type searchContentResponse = (searchContentResponseSuccess | searchContentResponseError)
+
+export const getSearchContentUrl = () => {
+
+
+
+
+  return `/v1/search`
+}
+
+/**
+ * Search uses tenant and ACL SQL pre-filtering before ranking. Bearer API-key authorization is activated in Phase 5.
+ * @summary Search authorized ready document chunks
+ */
+export const searchContent = async (searchRequest: SearchRequest, options?: Parameters<typeof customInstance>[1]): Promise<searchContentResponse> => {
+
+  return customInstance<searchContentResponse>(getSearchContentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(searchRequest)
+  }
+);}
+
+
+
+
+
+export const getSearchContentMutationKey = () => ['searchContent'] as const;
+
+export const getSearchContentMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchContent>>, TError,SearchContentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof searchContent>>, TError,SearchContentMutationVariables, TContext> => {
+
+const mutationKey = getSearchContentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof searchContent>>, SearchContentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  searchContent(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SearchContentMutationResult = NonNullable<Awaited<ReturnType<typeof searchContent>>>
+    export type SearchContentMutationBody = BodyType<SearchRequest>
+    export type SearchContentMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse | ServiceUnavailableResponse>
+    export type SearchContentMutationVariables = {data: BodyType<SearchRequest>}
+
+    /**
+ * Search uses tenant and ACL SQL pre-filtering before ranking. Bearer API-key authorization is activated in Phase 5.
+ * @summary Search authorized ready document chunks
+ */
+export const useSearchContent = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchContent>>, TError,SearchContentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof searchContent>>,
+        TError,
+        SearchContentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSearchContentMutationOptions(options), queryClient);
+    }

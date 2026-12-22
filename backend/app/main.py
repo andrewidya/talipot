@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -12,6 +13,11 @@ from app.api.v1.router import router as api_router
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.logging import redact_path
+from app.core.ml_models import (
+    EmbeddingRuntimeError,
+    load_embedding_runtime,
+    load_reranker_runtime,
+)
 from app.core.rate_limit import DatabaseRateLimiter
 from app.core.request_id import REQUEST_ID_HEADER, resolve_request_id
 from app.db.session import SessionLocal
@@ -19,7 +25,18 @@ from app.services.audit import record_event
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(application: FastAPI):
+    try:
+        application.state.embedding_runtime = load_embedding_runtime()
+    except EmbeddingRuntimeError:
+        settings = get_settings()
+        if (
+            Path(settings.embedding_model_path).exists()
+            or Path(settings.embedding_manifest_path).exists()
+        ):
+            raise
+        application.state.embedding_runtime = None
+    application.state.reranker_runtime = load_reranker_runtime()
     yield
 
 
@@ -79,6 +96,7 @@ async def add_request_id(request: Request, call_next):
             "/v1/invitations",
             "/v1/collections",
             "/v1/documents",
+            "/v1/search",
         )
     ):
         response.headers["Cache-Control"] = "no-store"

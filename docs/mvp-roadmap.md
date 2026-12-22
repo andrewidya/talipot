@@ -47,6 +47,23 @@ Phase 3 is archived at
 `openspec/changes/archive/2026-12-22-phase-3-ingestion-pipeline/`.
 Active feature work starts from `develop` in a dedicated sibling worktree.
 
+Phase 4, `phase-4-retrieval-core`, is complete and archived:
+
+- Bounded tenant- and ACL-scoped hybrid retrieval over ready chunks using pgvector,
+  PostgreSQL keyword search, normalized scores, and Reciprocal Rank Fusion.
+- SQL pre-filtering for tenant, ACL overlap, collection scope, and document readiness
+  before ranking or returning content.
+- Optional pinned cross-encoder reranking with verified local artifacts and safe RRF
+  fallback when the optional runtime is unavailable or inference fails.
+- `POST /v1/search` with session authorization, bounded inputs, stable citations,
+  component scores, generic errors, 30-per-60-second rate limiting, and no-store
+  responses.
+- Retrieval Playground with collection filtering, top-k and rerank controls, score
+  presentation, citations, and loading, empty, error, forbidden, and slow states.
+
+Phase 4 is archived at
+`openspec/changes/archive/2026-12-23-phase-4-retrieval-core/`.
+
 ## Gate 1: Policy and Baseline
 
 Status: Complete. This gate was completed before content ingestion.
@@ -151,7 +168,10 @@ environment. Three upstream Docling/Pydantic deprecation warnings remain.
 
 ## Phase 4: Retrieval Core
 
-Suggested OpenSpec change: `phase-4-retrieval-core`.
+Status: Complete. Archived at
+`openspec/changes/archive/2026-12-23-phase-4-retrieval-core/`.
+
+OpenSpec change: `phase-4-retrieval-core`.
 
 ### Backend
 
@@ -164,7 +184,7 @@ Suggested OpenSpec change: `phase-4-retrieval-core`.
 - Add collection filtering and bounded `top_k`.
 - Return document title, chunk index, page range, final score, component scores, and citation.
 - Add REST search endpoint and shared retrieval service.
-- Add HNSW, GIN, and ACL indexes.
+- Verify and reuse HNSW, GIN, ACL, and tenant-leading indexes.
 - Use shared authorization policy helpers for all retrieval paths.
 
 ### Frontend
@@ -186,6 +206,12 @@ Suggested OpenSpec change: `phase-4-retrieval-core`.
 References: `docs/api-conventions.md` Search Contract section;
 `docs/architecture.md` Retrieval Pipeline section;
 `docs/testing-strategy.md` Retrieval Tests section.
+
+Verification: 184 backend tests passed; frontend typecheck, tests, production
+build, and lint passed with existing warnings. OpenAPI lint, contract generation,
+Ruff, and strict OpenSpec validation passed. `pip-audit` and `gitleaks` were
+unavailable in the environment, and the reranker artifact bundle was not present,
+so reranking uses the approved RRF fallback until the local artifacts are installed.
 
 ## Phase 5: API Keys and MCP
 
@@ -291,7 +317,7 @@ The first MVP is complete when:
 
 ## Immediate Next Step
 
-1. Create branch `feature/retrieval-core` from `develop` with worktree
-   `../rag_brain-wt/retrieval-core`.
-2. Create the `phase-4-retrieval-core` OpenSpec proposal in that worktree.
-3. Complete its contract, design, specs, and tasks before implementation.
+1. Create branch `feature/api-keys-mcp` from `develop` with a dedicated worktree.
+2. Create the `phase-5-api-keys-mcp` OpenSpec proposal.
+3. Implement tenant-bound API keys, bearer verification, and the shared MCP access
+   surface without bypassing the retrieval authorization service.

@@ -8,6 +8,7 @@ from app.api.v1 import (
     documents,
     invitations,
     members,
+    search,
     workspace,
 )
 from app.core.config import get_settings
@@ -24,4 +25,5 @@ router.include_router(acl_labels.router)
 router.include_router(audit.router)
 router.include_router(collections.router)
 router.include_router(documents.router)
+router.include_router(search.router)
 content_router.include_router(documents.upload_router)

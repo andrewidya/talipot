@@ -7,8 +7,9 @@ It provides document ingestion, indexing, scoped retrieval, citations, access
 control, and observability. Answer generation and chat orchestration are outside
 the product boundary.
 
-> Status: Pre-MVP. Phases 1, 2, and 3 are complete, covering authentication,
-> content foundation, and document ingestion. Retrieval is the next planned phase.
+> Status: Pre-MVP. Phases 1 through 4 are complete, covering authentication,
+> content foundation, document ingestion, and retrieval core. API keys and MCP
+> access are the next planned phase.
 
 ## Current Status
 
@@ -32,16 +33,18 @@ Implemented:
 - Deterministic chunking, atomic chunk replacement, and fixed-dimension embeddings
 - Retry, reindex, failure details, SQL-level chunk ACL filtering, and chunk inspection
 - Ingestion audit events with bounded metadata redaction
+- Tenant- and ACL-safe hybrid retrieval with pgvector, keyword search, and RRF ranking
+- Optional pinned cross-encoder reranking with safe RRF fallback
+- `POST /v1/search` with bounded inputs, citations, scores, rate limiting, and no-store responses
+- Retrieval Playground with collection filtering, top-k controls, reranking, citations, and result states
 
 Planned for the MVP:
 
-- Hybrid retrieval with pgvector and keyword search
 - API keys and MCP access
-- Retrieval playground
 
 See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence and
-the archived Phase 3 change at
-`openspec/changes/archive/2026-12-22-phase-3-ingestion-pipeline/`.
+the archived Phase 4 change at
+`openspec/changes/archive/2026-12-23-phase-4-retrieval-core/`.
 
 ## Product Scope
 
@@ -114,19 +117,47 @@ development.
 make setup
 ```
 
-### 3. Start PostgreSQL
+### 3. Bootstrap Alembic and PostgreSQL
 
 ```bash
 make db-up
+make db-migrate
+make db-migrate-check
 ```
 
-### 4. Apply database migrations
+`make db-up` starts PostgreSQL with pgvector. `make db-migrate` applies all
+pending Alembic migrations, and `make db-migrate-check` verifies that SQLAlchemy
+metadata and the migration chain are synchronized.
+
+To run Alembic directly from the backend directory:
 
 ```bash
 cd backend
 uv run alembic upgrade head
 cd ..
 ```
+
+After changing SQLAlchemy models, generate and review a timestamped migration:
+
+```bash
+cd backend
+uv run alembic revision --autogenerate -m "describe the schema change"
+uv run alembic upgrade head
+cd ..
+```
+
+Review pgvector extensions, HNSW/GIN indexes, foreign keys, and downgrade
+behavior before committing a migration.
+
+### 4. Bootstrap the initial workspace
+
+```bash
+make bootstrap-backend ARGS='--name "RAG Brain" --slug rag-brain --email owner@example.com --display-name "Workspace Owner"'
+```
+
+The command prompts for the owner password and creates the first tenant, owner,
+default `public` ACL label, and bootstrap audit event. It is single-use and must
+run after migrations have been applied.
 
 ### 5. Start the backend
 

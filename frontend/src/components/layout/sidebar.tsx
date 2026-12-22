@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Users,
 } from "lucide-react"
 import { NavLink } from "react-router"
@@ -21,6 +22,7 @@ const navigation = [
   { to: "/members", label: "Members", icon: Users, end: false },
   { to: "/collections", label: "Collections", icon: Database, end: false },
   { to: "/documents", label: "Documents", icon: FileText, end: false },
+  { to: "/playground", label: "Retrieval", icon: Search, end: false },
 ]
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {

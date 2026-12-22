@@ -1,7 +1,10 @@
 .PHONY: generate setup setup-backend setup-frontend setup-precommit \
         dev-backend dev-frontend test test-backend test-frontend \
         lint lint-backend lint-frontend lint-all \
-        db-up db-down db-reset db-logs db-psql
+        db-up db-down db-reset db-logs db-psql \
+        db-migrate db-migrate-check db-migrate-down bootstrap-backend
+
+REVISION ?= -1
 
 generate:
 	npx @redocly/cli lint contracts/openapi.yaml
@@ -26,6 +29,19 @@ db-logs:
 
 db-psql:
 	docker compose exec db psql -U rag_brain -d rag_brain
+
+db-migrate:
+	cd backend && uv run alembic upgrade head
+
+db-migrate-check:
+	cd backend && uv run alembic check
+
+db-migrate-down:
+	cd backend && uv run alembic downgrade $(REVISION)
+
+bootstrap-backend:
+	cd backend && uv run alembic upgrade head
+	cd backend && uv run python -m app.services.bootstrap $(ARGS)
 
 setup: setup-backend setup-frontend
 

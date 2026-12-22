@@ -8,12 +8,15 @@ from threading import Lock
 from typing import Any, Protocol
 
 from fastembed import TextEmbedding
+from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 from app.core.config import (
     EMBEDDING_DIMENSION,
     EMBEDDING_MODEL,
     EMBEDDING_PREFIX,
     EMBEDDING_REVISION,
+    RERANKER_MODEL,
+    RERANKER_REVISION,
     Settings,
     get_settings,
 )
@@ -25,6 +28,10 @@ class EmbeddingModel(Protocol):
 
 class EmbeddingRuntimeError(RuntimeError):
     """Raised when the configured embedding runtime is not safe to use."""
+
+
+class RerankerRuntimeError(RuntimeError):
+    """Raised when the configured reranker runtime is not safe to use."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +87,67 @@ class EmbeddingRuntime:
             artifact_verified = True
         model = model_factory(**model_kwargs)
         _validate_loaded_model(model, profile, artifact_verified=artifact_verified)
+        return cls(model=model, profile=profile)
+
+
+@dataclass(frozen=True, slots=True)
+class RerankerProfile:
+    model: str
+    revision: str
+    artifact_path: str
+    manifest_path: str
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> RerankerProfile:
+        profile = cls(
+            model=settings.reranker_model,
+            revision=settings.reranker_revision,
+            artifact_path=settings.reranker_artifact_path,
+            manifest_path=settings.reranker_manifest_path,
+        )
+        profile.validate()
+        return profile
+
+    def validate(self) -> None:
+        if self.model != RERANKER_MODEL:
+            raise RerankerRuntimeError("Reranker model is not approved.")
+        if self.revision != RERANKER_REVISION:
+            raise RerankerRuntimeError("Reranker revision is not approved.")
+
+
+@dataclass(frozen=True, slots=True)
+class RerankerRuntime:
+    model: Any
+    profile: RerankerProfile
+
+    @classmethod
+    def load(
+        cls,
+        settings: Settings | None = None,
+        model_factory: Any = TextCrossEncoder,
+    ) -> RerankerRuntime | None:
+        resolved_settings = settings or get_settings()
+        profile = RerankerProfile.from_settings(resolved_settings)
+        artifact_path = Path(profile.artifact_path).expanduser().resolve()
+        manifest_path = Path(profile.manifest_path).expanduser().resolve()
+        if not artifact_path.exists() and not manifest_path.exists():
+            return None
+        if not artifact_path.is_dir() or not manifest_path.is_file():
+            raise RerankerRuntimeError("Reranker artifact is incomplete.")
+        files = _read_reranker_manifest(manifest_path, profile)
+        _verify_reranker_files(artifact_path, files)
+        try:
+            model = model_factory(
+                model_name=profile.model,
+                cache_dir=str(artifact_path),
+                specific_model_path=str(artifact_path),
+                local_files_only=True,
+            )
+        except Exception as error:
+            raise RerankerRuntimeError("Reranker model could not be loaded.") from error
+        loaded_name = getattr(model, "model_name", None)
+        if loaded_name is not None and loaded_name.lower() != profile.model.lower():
+            raise RerankerRuntimeError("Loaded reranker does not match the profile.")
         return cls(model=model, profile=profile)
 
 
@@ -201,3 +269,79 @@ def load_embedding_runtime() -> EmbeddingRuntime:
     """Load the singleton runtime for startup/lifespan dependency injection."""
 
     return _embedding_runtime_loader.load()
+
+
+class RerankerRuntimeLoader:
+    """Thread-safe, process-local loader for the optional reranker model."""
+
+    def __init__(
+        self, settings: Settings | None = None, model_factory: Any = TextCrossEncoder
+    ) -> None:
+        self._settings = settings
+        self._model_factory = model_factory
+        self._runtime: RerankerRuntime | None = None
+        self._loaded = False
+        self._lock = Lock()
+
+    def load(self) -> RerankerRuntime | None:
+        if self._loaded:
+            return self._runtime
+        with self._lock:
+            if not self._loaded:
+                self._runtime = RerankerRuntime.load(
+                    self._settings, self._model_factory
+                )
+                self._loaded = True
+        return self._runtime
+
+
+_reranker_runtime_loader = RerankerRuntimeLoader()
+
+
+def load_reranker_runtime() -> RerankerRuntime | None:
+    """Load the optional reranker once during application startup."""
+
+    return _reranker_runtime_loader.load()
+
+
+def _read_reranker_manifest(
+    manifest_path: Path, profile: RerankerProfile
+) -> dict[str, str]:
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RerankerRuntimeError(
+            "Reranker manifest is unavailable or invalid."
+        ) from error
+    if not isinstance(manifest, dict):
+        raise RerankerRuntimeError("Reranker manifest is invalid.")
+    if (
+        manifest.get("model") != profile.model
+        or manifest.get("revision") != profile.revision
+    ):
+        raise RerankerRuntimeError("Reranker manifest does not match the profile.")
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not files:
+        raise RerankerRuntimeError("Reranker manifest has no file checksums.")
+    if not all(
+        isinstance(path, str) and isinstance(checksum, str) and len(checksum) == 64
+        for path, checksum in files.items()
+    ):
+        raise RerankerRuntimeError("Reranker manifest has invalid checksums.")
+    return files
+
+
+def _verify_reranker_files(artifact_path: Path, files: dict[str, str]) -> None:
+    for relative_path, expected_hash in files.items():
+        file_path = (artifact_path / relative_path).resolve()
+        if artifact_path not in file_path.parents or not file_path.is_file():
+            raise RerankerRuntimeError("Reranker artifact is incomplete.")
+        digest = hashlib.sha256()
+        try:
+            with file_path.open("rb") as model_file:
+                for block in iter(lambda: model_file.read(1024 * 1024), b""):
+                    digest.update(block)
+        except OSError as error:
+            raise RerankerRuntimeError("Reranker artifact is unreadable.") from error
+        if digest.hexdigest() != expected_hash.lower():
+            raise RerankerRuntimeError("Reranker artifact checksum mismatch.")

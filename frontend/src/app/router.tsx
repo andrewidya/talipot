@@ -9,6 +9,7 @@ import { DesignPage } from "@/features/design/design-page"
 import { MembersPage } from "@/features/members/members-page"
 import { CollectionsPage } from "@/features/collections/collections-page"
 import { DocumentsPage } from "@/features/documents/documents-page"
+import { PlaygroundPage } from "@/features/playground/playground-page"
 
 export function AppRouter() {
   return (
@@ -51,6 +52,16 @@ export function AppRouter() {
           <SessionGate>
             <AppShell>
               <DocumentsPage />
+            </AppShell>
+          </SessionGate>
+        }
+      />
+      <Route
+        path="/playground"
+        element={
+          <SessionGate>
+            <AppShell>
+              <PlaygroundPage />
             </AppShell>
           </SessionGate>
         }
