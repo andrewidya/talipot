@@ -119,6 +119,109 @@ def test_content_contract_declares_mutation_security_and_upload_failures() -> No
     assert "415" in document_upload["responses"]
 
 
+def test_phase_three_contract_declares_ingestion_operations() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    paths = contract["paths"]
+
+    expected_operations = {
+        ("/v1/documents/{document_id}/retry", "post"): "retryDocument",
+        ("/v1/documents/{document_id}/reindex", "post"): "reindexDocument",
+        ("/v1/documents/{document_id}/chunks", "get"): "listDocumentChunks",
+        ("/v1/documents/{document_id}/chunks/{chunk_id}", "get"): "getDocumentChunk",
+    }
+
+    for (path, method), operation_id in expected_operations.items():
+        operation = paths[path][method]
+        assert operation["operationId"] == operation_id
+        assert operation["security"] == [{"sessionCookie": []}]
+        assert "500" in operation["responses"]
+
+    for path in (
+        "/v1/documents/{document_id}/retry",
+        "/v1/documents/{document_id}/reindex",
+    ):
+        operation = paths[path]["post"]
+        assert "202" in operation["responses"]
+        assert "409" in operation["responses"]
+        assert "422" in operation["responses"]
+        assert {parameter["$ref"] for parameter in operation["parameters"]} >= {
+            "#/components/parameters/DocumentId",
+            "#/components/parameters/CsrfToken",
+        }
+
+
+def test_phase_three_contract_defines_bounded_processing_and_chunk_schemas() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    schemas = contract["components"]["schemas"]
+
+    assert schemas["Document"]["properties"]["processing"]["$ref"].endswith(
+        "/ProcessingMetadata"
+    )
+    assert schemas["ProcessingMetadata"]["properties"]["attempt_count"] == {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100,
+    }
+    assert schemas["FailureDetail"]["additionalProperties"] is False
+    assert schemas["FailureDetail"]["properties"]["message"]["maxLength"] == 256
+    assert (
+        schemas["ProcessingProvenance"]["properties"]["embedding_dimension"]["const"]
+        == 384
+    )
+
+    chunk = schemas["Chunk"]
+    assert chunk["additionalProperties"] is False
+    assert {
+        "page_start",
+        "page_end",
+        "heading_path",
+        "source_start",
+        "source_end",
+    } <= set(chunk["required"])
+    assert chunk["properties"]["allowed_roles"]["minItems"] == 1
+    assert chunk["properties"]["content_token_count"]["maximum"] == 8192
+    assert chunk["properties"]["embedding"]["$ref"].endswith("/EmbeddingProvenance")
+    assert schemas["ChunkList"]["properties"]["items"]["maxItems"] == 100
+
+    public_schema_names = {
+        "Chunk",
+        "ChunkList",
+        "DocumentProcessingResponse",
+        "EmbeddingProvenance",
+        "FailureDetail",
+        "ProcessingMetadata",
+        "ProcessingProvenance",
+        "ReindexDocumentResponse",
+        "RetryDocumentResponse",
+    }
+    forbidden_fields = {
+        "storage_key",
+        "storage_path",
+        "session_secret",
+        "csrf_token",
+        "authorization_token",
+        "embedding_vector",
+    }
+    for schema_name in public_schema_names:
+        properties = schemas[schema_name].get("properties", {})
+        assert forbidden_fields.isdisjoint(properties)
+
+
+def test_phase_three_chunk_reads_are_acl_scoped_and_cursor_paginated() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    list_chunks = contract["paths"]["/v1/documents/{document_id}/chunks"]["get"]
+
+    assert "ACL" in list_chunks["description"]
+    assert {parameter["$ref"] for parameter in list_chunks["parameters"]} >= {
+        "#/components/parameters/DocumentId",
+        "#/components/parameters/Limit",
+        "#/components/parameters/Cursor",
+    }
+    assert list_chunks["responses"]["200"]["content"]["application/json"]["schema"][
+        "$ref"
+    ].endswith("/ChunkList")
+
+
 def test_runtime_content_openapi_matches_contract_operations() -> None:
     contract = yaml.safe_load(CONTRACT_PATH.read_text())
     runtime = app.openapi()
@@ -131,6 +234,10 @@ def test_runtime_content_openapi_matches_contract_operations() -> None:
         ("/v1/documents", "get"),
         ("/v1/documents", "post"),
         ("/v1/documents/{document_id}", "get"),
+        ("/v1/documents/{document_id}/retry", "post"),
+        ("/v1/documents/{document_id}/reindex", "post"),
+        ("/v1/documents/{document_id}/chunks", "get"),
+        ("/v1/documents/{document_id}/chunks/{chunk_id}", "get"),
     ]
 
     for path, method in content_operations:

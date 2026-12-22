@@ -1,5 +1,6 @@
 from app.models.acl_label import AclLabel
 from app.models.audit_event import AuditEvent
+from app.models.chunk import Chunk
 from app.models.collection import Collection
 from app.models.document import Document
 from app.models.idempotency_key import IdempotencyKey
@@ -14,6 +15,7 @@ from app.models.user import User
 __all__ = [
     "AclLabel",
     "AuditEvent",
+    "Chunk",
     "Collection",
     "Document",
     "IdempotencyKey",

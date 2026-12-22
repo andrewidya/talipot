@@ -768,6 +768,121 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}/retry:
+    post:
+      tags: [documents]
+      operationId: retryDocument
+      summary: Retry a failed document ingestion job
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Document ingestion was queued for retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetryDocumentResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}/reindex:
+    post:
+      tags: [documents]
+      operationId: reindexDocument
+      summary: Reindex a document
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Document ingestion was queued for reindexing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReindexDocumentResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}/chunks:
+    get:
+      tags: [documents]
+      operationId: listDocumentChunks
+      summary: List ACL-visible chunks for a document
+      description: Non-ready documents return an empty list. Chunk ACLs are applied in SQL.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Ordered, ACL-filtered document chunks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChunkList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}/chunks/{chunk_id}:
+    get:
+      tags: [documents]
+      operationId: getDocumentChunk
+      summary: Get an ACL-visible document chunk
+      description: Chunk ACLs are applied in SQL before content is returned.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/ChunkId'
+      responses:
+        '200':
+          description: Document chunk with provenance and embedding metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chunk'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     sessionCookie:
@@ -828,6 +943,13 @@ components:
         format: uuid
     DocumentId:
       name: document_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ChunkId:
+      name: chunk_id
       in: path
       required: true
       schema:
@@ -1353,6 +1475,8 @@ components:
         metadata:
           type: object
           additionalProperties: true
+        processing:
+          $ref: '#/components/schemas/ProcessingMetadata'
         created_at:
           type: string
           format: date-time
@@ -1369,6 +1493,221 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/Document'
+        next_cursor:
+          type: [string, 'null']
+    FailureDetail:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z0-9][a-z0-9_.-]*$'
+        message:
+          type: string
+          minLength: 1
+          maxLength: 256
+        retryable:
+          type: boolean
+          default: false
+    ProcessingProvenance:
+      type: object
+      required:
+        [parser_version, chunker_version, embedding_model,
+         embedding_revision, embedding_dimension, embedding_prefix]
+      additionalProperties: false
+      properties:
+        parser_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        chunker_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        embedding_model:
+          type: string
+          const: intfloat/multilingual-e5-small
+        embedding_revision:
+          type: string
+          minLength: 1
+          maxLength: 128
+        embedding_dimension:
+          type: integer
+          const: 384
+        embedding_prefix:
+          type: string
+          const: 'passage: '
+        processed_at:
+          type: [string, 'null']
+          format: date-time
+    ProcessingMetadata:
+      type: object
+      required: [attempt_count]
+      additionalProperties: false
+      properties:
+        attempt_count:
+          type: integer
+          minimum: 0
+          maximum: 100
+        run_after:
+          type: [string, 'null']
+          format: date-time
+        processing_started_at:
+          type: [string, 'null']
+          format: date-time
+        ready_at:
+          type: [string, 'null']
+          format: date-time
+        failure:
+          type: [object, 'null']
+          allOf:
+            - $ref: '#/components/schemas/FailureDetail'
+        provenance:
+          type: [object, 'null']
+          allOf:
+            - $ref: '#/components/schemas/ProcessingProvenance'
+    DocumentProcessingResponse:
+      type: object
+      required: [document_id, job_id, status, attempt_count, run_after]
+      additionalProperties: false
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        attempt_count:
+          type: integer
+          minimum: 0
+          maximum: 100
+        run_after:
+          type: string
+          format: date-time
+    RetryDocumentResponse:
+      $ref: '#/components/schemas/DocumentProcessingResponse'
+    ReindexDocumentResponse:
+      $ref: '#/components/schemas/DocumentProcessingResponse'
+    EmbeddingProvenance:
+      type: object
+      required:
+        [model, revision, dimension, prefix, token_count, input_hash]
+      additionalProperties: false
+      properties:
+        model:
+          type: string
+          const: intfloat/multilingual-e5-small
+        revision:
+          type: string
+          minLength: 1
+          maxLength: 128
+        dimension:
+          type: integer
+          const: 384
+        prefix:
+          type: string
+          const: 'passage: '
+        token_count:
+          type: integer
+          minimum: 0
+          maximum: 8192
+        input_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+    Chunk:
+      type: object
+      required:
+        [id, document_id, chunk_index, content, allowed_roles,
+          page_start, page_end, heading_path, source_start, source_end,
+          content_token_count, embedding_token_count, content_hash,
+          parser_version, chunker_version, block_types, embedding]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+          format: uuid
+        chunk_index:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        content:
+          type: string
+          minLength: 1
+          maxLength: 65536
+        allowed_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+        page_start:
+          type: [integer, 'null']
+          minimum: 1
+        page_end:
+          type: [integer, 'null']
+          minimum: 1
+        heading_path:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            maxLength: 256
+        source_start:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        source_end:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        block_types:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: string
+            enum: [heading, paragraph, list, table, code, text]
+        content_token_count:
+          type: integer
+          minimum: 1
+          maximum: 8192
+        embedding_token_count:
+          type: integer
+          minimum: 0
+          maximum: 8192
+        parser_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        chunker_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        content_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        embedding:
+          $ref: '#/components/schemas/EmbeddingProvenance'
+    ChunkList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Chunk'
         next_cursor:
           type: [string, 'null']
     UploadDocumentRequest:

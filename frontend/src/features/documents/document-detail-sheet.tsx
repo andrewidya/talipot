@@ -8,6 +8,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { IngestionStatusBadge } from "@/components/rag/ingestion-status-badge"
+import { DocumentChunkInspector } from "@/features/documents/document-chunk-inspector"
 
 type DocumentDetailSheetProps = {
   document: Document | null
@@ -33,9 +34,7 @@ export function DocumentDetailSheet({ document, open, onOpenChange }: DocumentDe
         <div className="space-y-6 px-4 pb-6">
           {detail.isPending && <Skeleton className="h-48 w-full" />}
           {detail.isError && (
-            <p className="text-sm text-destructive">
-              Document details are unavailable or no longer visible.
-            </p>
+            <p className="text-sm text-destructive">Document is hidden or no longer available.</p>
           )}
           {selected && !detail.isPending && (
             <>
@@ -69,6 +68,11 @@ export function DocumentDetailSheet({ document, open, onOpenChange }: DocumentDe
                   {JSON.stringify(selected.metadata, null, 2)}
                 </pre>
               </div>
+              <DocumentChunkInspector
+                key={`${selected.id}:${open}`}
+                documentId={selected.id}
+                open={open}
+              />
             </>
           )}
         </div>

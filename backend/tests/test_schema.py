@@ -6,6 +6,7 @@ from app.db.base import Base
 from app.models import (
     AclLabel,
     AuditEvent,
+    Chunk,
     Collection,
     Document,
     IdempotencyKey,
@@ -31,6 +32,7 @@ def test_phase_one_tables_and_constraints_are_declared() -> None:
         "collections",
         "documents",
         "ingestion_jobs",
+        "chunks",
         "idempotency_keys",
         "rate_limit_buckets",
     }
@@ -96,7 +98,130 @@ def test_phase_one_tables_and_constraints_are_declared() -> None:
     assert AuditEvent.__table__.c.tenant_id.nullable
 
 
-def test_phase_one_database_extension_and_vector_scope(test_engine) -> None:
+def test_phase_three_models_declare_chunks_provenance_and_lease_fencing() -> None:
+    assert "chunks" in Base.metadata.tables
+
+    chunk_constraints = {constraint.name for constraint in Chunk.__table__.constraints}
+    assert "ck_chunks_allowed_roles" in chunk_constraints
+    assert "ck_chunks_embedding_dimension" in chunk_constraints
+    assert "uq_chunks_tenant_document_index" in chunk_constraints
+
+    chunk_foreign_keys = {
+        tuple(foreign_key.column_keys)
+        for foreign_key in Chunk.__table__.foreign_key_constraints
+    }
+    assert ("tenant_id", "document_id") in chunk_foreign_keys
+
+    assert Chunk.__table__.c.embedding.type.dim == 384
+    assert {
+        "ix_chunks_tenant_document_index",
+        "ix_chunks_allowed_roles_gin",
+        "ix_chunks_content_tsv_gin",
+        "ix_chunks_embedding_hnsw",
+    } <= {index.name for index in Chunk.__table__.indexes}
+
+    assert {
+        "processing_started_at",
+        "ready_at",
+        "failed_at",
+        "parser_version",
+        "chunker_version",
+        "embedding_revision",
+    } <= {column.name for column in Document.__table__.columns}
+    assert {
+        "lease_token",
+        "lease_expires_at",
+        "last_heartbeat_at",
+        "failure_code",
+        "failure_message",
+        "failed_at",
+    } <= {column.name for column in IngestionJob.__table__.columns}
+
+
+def test_phase_three_database_schema_has_vector_and_acl_indexes(test_engine) -> None:
+    with test_engine.connect() as connection:
+        chunk_columns = {
+            row[0]
+            for row in connection.execute(
+                text(
+                    """
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'chunks'
+                    """
+                )
+            )
+        }
+        assert {
+            "tenant_id",
+            "document_id",
+            "chunk_index",
+            "content",
+            "allowed_roles",
+            "content_tsv",
+            "embedding",
+            "embedding_dimension",
+            "embedding_input_hash",
+        } <= chunk_columns
+
+        vector_type = connection.scalar(
+            text(
+                """
+                SELECT format_type(a.atttypid, a.atttypmod)
+                FROM pg_attribute AS a
+                JOIN pg_class AS c ON c.oid = a.attrelid
+                WHERE c.relname = 'chunks' AND a.attname = 'embedding'
+                """
+            )
+        )
+        assert vector_type == "vector(384)"
+
+        index_definitions = {
+            row[0]: row[1]
+            for row in connection.execute(
+                text(
+                    """
+                    SELECT indexname, indexdef
+                    FROM pg_indexes
+                    WHERE schemaname = 'public' AND tablename = 'chunks'
+                    """
+                )
+            )
+        }
+        assert (
+            "USING gin (allowed_roles)"
+            in index_definitions["ix_chunks_allowed_roles_gin"]
+        )
+        assert (
+            "USING gin (content_tsv)" in index_definitions["ix_chunks_content_tsv_gin"]
+        )
+        assert (
+            "USING hnsw (embedding vector_cosine_ops)"
+            in index_definitions["ix_chunks_embedding_hnsw"]
+        )
+        assert "m='16'" in index_definitions["ix_chunks_embedding_hnsw"]
+        assert "ef_construction='64'" in index_definitions["ix_chunks_embedding_hnsw"]
+
+        foreign_keys = {
+            row[0]: row[1]
+            for row in connection.execute(
+                text(
+                    """
+                    SELECT conname, pg_get_constraintdef(oid)
+                    FROM pg_constraint
+                    WHERE conrelid = 'chunks'::regclass AND contype = 'f'
+                    """
+                )
+            )
+        }
+        assert (
+            foreign_keys["fk_chunks_document_tenant"]
+            == "FOREIGN KEY (tenant_id, document_id) REFERENCES "
+            "documents(tenant_id, id) ON DELETE CASCADE"
+        )
+
+
+def test_database_extension_and_vector_scope(test_engine) -> None:
     with test_engine.connect() as connection:
         assert (
             connection.scalar(
@@ -115,7 +240,7 @@ def test_phase_one_database_extension_and_vector_scope(test_engine) -> None:
                 """
                 )
             )
-            == 0
+            == 1
         )
         assert (
             connection.scalar(
@@ -128,7 +253,7 @@ def test_phase_one_database_extension_and_vector_scope(test_engine) -> None:
                 """
                 )
             )
-            == 0
+            == 1
         )
 
 

@@ -1,8 +1,7 @@
 # RAG Brain MVP Roadmap
 
-This roadmap is the proposed implementation sequence after Phase 1. The repository
-does not currently define an official numbered Phase 2; this document turns the
-product, architecture, security, and testing requirements into an executable plan.
+This roadmap is the implementation sequence for the MVP. It turns the product,
+architecture, security, and testing requirements into an executable plan.
 
 ## Current State
 
@@ -24,13 +23,29 @@ Phase 2, `phase-2-content-foundation`, is complete and archived:
   forbidden, and metadata states.
 - OpenAPI contract updates, migrations, generated clients, and backend/frontend tests.
 
+Phase 3, `phase-3-ingestion-pipeline`, is complete and archived:
+
+- PostgreSQL worker queue with lease renewal, stale reclaim, fencing, retry/backoff,
+  bounded concurrency, and maximum attempts.
+- PDF, DOCX, Markdown, HTML, and plain-text parsing with normalization, bounded
+  parser execution, structural/page provenance, and sanitized failures.
+- Deterministic token-aware chunking, atomic chunk replacement, fixed-dimension
+  embeddings, pinned artifact verification, and embedding provenance.
+- Retry, reindex, failure-detail, cursor-paginated chunk inspection, SQL tenant/ACL
+  enforcement, and bounded/redacted ingestion audit metadata.
+- Documents frontend status polling, failure actions, provenance display, and
+  cursor-based chunk inspection.
+- Contract, migration, worker, parser, ingestion, authorization, audit, frontend,
+  and failure-path coverage.
+
 Primary references: `openspec/changes/archive/2026-12-16-phase-1-foundation-auth/`,
 `openspec/changes/archive/2026-12-18-phase-2-content-foundation/`,
 `docs/product.md`, `docs/architecture.md`, `docs/security.md`, and
 `docs/rbac-matrix.md`.
 
-Phase 2 is integrated into `develop`. Active feature work starts from `develop`
-in a dedicated sibling worktree.
+Phase 3 is archived at
+`openspec/changes/archive/2026-12-22-phase-3-ingestion-pipeline/`.
+Active feature work starts from `develop` in a dedicated sibling worktree.
 
 ## Gate 1: Policy and Baseline
 
@@ -92,7 +107,10 @@ passed. `pip-audit` and `gitleaks` were unavailable in the environment.
 
 ## Phase 3: Ingestion Pipeline
 
-Suggested OpenSpec change: `phase-3-ingestion-pipeline`.
+Status: Complete. Archived at
+`openspec/changes/archive/2026-12-22-phase-3-ingestion-pipeline/`.
+
+OpenSpec change: `phase-3-ingestion-pipeline`.
 
 ### Backend
 
@@ -125,6 +143,11 @@ Suggested OpenSpec change: `phase-3-ingestion-pipeline`.
 
 References: `docs/architecture.md` Ingestion Pipeline section and
 `docs/testing-strategy.md` Ingestion and Worker Tests section.
+
+Verification: 163 backend tests and 50 frontend tests passed; contract generation,
+OpenAPI lint, Ruff, typecheck, frontend format, production build, Alembic checks,
+and `npm audit` passed. `pip-audit` and `gitleaks` were unavailable in the
+environment. Three upstream Docling/Pydantic deprecation warnings remain.
 
 ## Phase 4: Retrieval Core
 
@@ -268,7 +291,7 @@ The first MVP is complete when:
 
 ## Immediate Next Step
 
-1. Create branch `feature/ingestion-pipeline` from `develop` with worktree
-   `../rag_brain-wt/ingestion-pipeline`.
-2. Create the `phase-3-ingestion-pipeline` OpenSpec proposal in that worktree.
+1. Create branch `feature/retrieval-core` from `develop` with worktree
+   `../rag_brain-wt/retrieval-core`.
+2. Create the `phase-4-retrieval-core` OpenSpec proposal in that worktree.
 3. Complete its contract, design, specs, and tasks before implementation.

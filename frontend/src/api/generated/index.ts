@@ -327,6 +327,62 @@ export const DocumentStatus = {
 
 export type DocumentMetadata = { [key: string]: unknown };
 
+export interface FailureDetail {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-z0-9][a-z0-9_.-]*$
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  message: string;
+  retryable?: boolean;
+}
+
+export interface ProcessingProvenance {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  parser_version: string;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  chunker_version: string;
+  embedding_model: 'intfloat/multilingual-e5-small';
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  embedding_revision: string;
+  embedding_dimension: 384;
+  embedding_prefix: 'passage: ';
+  /** @nullable */
+  processed_at?: string | null;
+}
+
+export interface ProcessingMetadata {
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  attempt_count: number;
+  /** @nullable */
+  run_after?: string | null;
+  /** @nullable */
+  processing_started_at?: string | null;
+  /** @nullable */
+  ready_at?: string | null;
+  /** @nullable */
+  failure?: FailureDetail | null;
+  /** @nullable */
+  provenance?: ProcessingProvenance | null;
+}
+
 export interface Document {
   id: string;
   collection_id: string;
@@ -357,6 +413,7 @@ export interface Document {
      */
   allowed_roles: string[];
   metadata: DocumentMetadata;
+  processing?: ProcessingMetadata;
   created_at: string;
   updated_at: string;
 }
@@ -364,6 +421,134 @@ export interface Document {
 export interface DocumentList {
   /** @maxItems 100 */
   items: Document[];
+  /** @nullable */
+  next_cursor: string | null;
+}
+
+export interface DocumentProcessingResponse {
+  document_id: string;
+  job_id: string;
+  status: DocumentStatus;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  attempt_count: number;
+  run_after: string;
+}
+
+export type RetryDocumentResponse = DocumentProcessingResponse;
+
+export type ReindexDocumentResponse = DocumentProcessingResponse;
+
+export interface EmbeddingProvenance {
+  model: 'intfloat/multilingual-e5-small';
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  revision: string;
+  dimension: 384;
+  prefix: 'passage: ';
+  /**
+     * @minimum 0
+     * @maximum 8192
+     */
+  token_count: number;
+  /** @pattern ^[a-f0-9]{64}$ */
+  input_hash: string;
+}
+
+export type ChunkBlockTypesItem = typeof ChunkBlockTypesItem[keyof typeof ChunkBlockTypesItem];
+
+
+export const ChunkBlockTypesItem = {
+  heading: 'heading',
+  paragraph: 'paragraph',
+  list: 'list',
+  table: 'table',
+  code: 'code',
+  text: 'text',
+} as const;
+
+export interface Chunk {
+  id: string;
+  document_id: string;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     */
+  chunk_index: number;
+  /**
+     * @minLength 1
+     * @maxLength 65536
+     */
+  content: string;
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.minLength 1
+     * @items.maxLength 64
+     */
+  allowed_roles: string[];
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  page_start: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  page_end: number | null;
+  /**
+     * @maxItems 32
+     * @items.maxLength 256
+     */
+  heading_path: string[];
+  /**
+     * @minimum 0
+     * @maximum 100000000
+     */
+  source_start: number;
+  /**
+     * @minimum 0
+     * @maximum 100000000
+     */
+  source_end: number;
+  /**
+     * @minItems 1
+     * @maxItems 32
+     */
+  block_types: ChunkBlockTypesItem[];
+  /**
+     * @minimum 1
+     * @maximum 8192
+     */
+  content_token_count: number;
+  /**
+     * @minimum 0
+     * @maximum 8192
+     */
+  embedding_token_count: number;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  parser_version: string;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  chunker_version: string;
+  /** @pattern ^[a-f0-9]{64}$ */
+  content_hash: string;
+  embedding: EmbeddingProvenance;
+}
+
+export interface ChunkList {
+  /** @maxItems 100 */
+  items: Chunk[];
   /** @nullable */
   next_cursor: string | null;
 }
@@ -526,6 +711,15 @@ export type ListCollectionsParams = {
 };
 
 export type ListDocumentsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: LimitParameter;
+  cursor?: CursorParameter;
+};
+
+export type ListDocumentChunksParams = {
   /**
    * @minimum 1
    * @maximum 100
@@ -3846,6 +4040,569 @@ export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, 
   const queryOptions = getGetDocumentQueryOptions(documentId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocument>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type retryDocumentResponse202 = {
+  data: DocumentProcessingResponse
+  status: 202
+}
+
+export type retryDocumentResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type retryDocumentResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type retryDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type retryDocumentResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type retryDocumentResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type retryDocumentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type retryDocumentResponseSuccess = (retryDocumentResponse202) & {
+  headers: Headers;
+};
+export type retryDocumentResponseError = (retryDocumentResponse401 | retryDocumentResponse403 | retryDocumentResponse404 | retryDocumentResponse409 | retryDocumentResponse422 | retryDocumentResponse500) & {
+  headers: Headers;
+};
+
+export type retryDocumentResponse = (retryDocumentResponseSuccess | retryDocumentResponseError)
+
+export const getRetryDocumentUrl = (documentId: string,) => {
+
+
+
+
+  return `/v1/documents/${documentId}/retry`
+}
+
+/**
+ * @summary Retry a failed document ingestion job
+ */
+export const retryDocument = async (documentId: string, options?: Parameters<typeof customInstance>[1]): Promise<retryDocumentResponse> => {
+
+  return customInstance<retryDocumentResponse>(getRetryDocumentUrl(documentId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRetryDocumentMutationKey = () => ['retryDocument'] as const;
+
+export const getRetryDocumentMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryDocument>>, TError,RetryDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryDocument>>, TError,RetryDocumentMutationVariables, TContext> => {
+
+const mutationKey = getRetryDocumentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryDocument>>, RetryDocumentMutationVariables> = (props) => {
+          const {documentId} = props ?? {};
+
+          return  retryDocument(documentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof retryDocument>>>
+
+    export type RetryDocumentMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>
+    export type RetryDocumentMutationVariables = {documentId: string}
+
+    /** @summary Retry a failed document ingestion job */
+export const useRetryDocument = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryDocument>>, TError,RetryDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryDocument>>,
+        TError,
+        RetryDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryDocumentMutationOptions(options), queryClient);
+    }
+
+export type reindexDocumentResponse202 = {
+  data: DocumentProcessingResponse
+  status: 202
+}
+
+export type reindexDocumentResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type reindexDocumentResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type reindexDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type reindexDocumentResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type reindexDocumentResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type reindexDocumentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type reindexDocumentResponseSuccess = (reindexDocumentResponse202) & {
+  headers: Headers;
+};
+export type reindexDocumentResponseError = (reindexDocumentResponse401 | reindexDocumentResponse403 | reindexDocumentResponse404 | reindexDocumentResponse409 | reindexDocumentResponse422 | reindexDocumentResponse500) & {
+  headers: Headers;
+};
+
+export type reindexDocumentResponse = (reindexDocumentResponseSuccess | reindexDocumentResponseError)
+
+export const getReindexDocumentUrl = (documentId: string,) => {
+
+
+
+
+  return `/v1/documents/${documentId}/reindex`
+}
+
+/**
+ * @summary Reindex a document
+ */
+export const reindexDocument = async (documentId: string, options?: Parameters<typeof customInstance>[1]): Promise<reindexDocumentResponse> => {
+
+  return customInstance<reindexDocumentResponse>(getReindexDocumentUrl(documentId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReindexDocumentMutationKey = () => ['reindexDocument'] as const;
+
+export const getReindexDocumentMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reindexDocument>>, TError,ReindexDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof reindexDocument>>, TError,ReindexDocumentMutationVariables, TContext> => {
+
+const mutationKey = getReindexDocumentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reindexDocument>>, ReindexDocumentMutationVariables> = (props) => {
+          const {documentId} = props ?? {};
+
+          return  reindexDocument(documentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReindexDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof reindexDocument>>>
+
+    export type ReindexDocumentMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>
+    export type ReindexDocumentMutationVariables = {documentId: string}
+
+    /** @summary Reindex a document */
+export const useReindexDocument = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reindexDocument>>, TError,ReindexDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reindexDocument>>,
+        TError,
+        ReindexDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReindexDocumentMutationOptions(options), queryClient);
+    }
+
+export type listDocumentChunksResponse200 = {
+  data: ChunkList
+  status: 200
+}
+
+export type listDocumentChunksResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listDocumentChunksResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listDocumentChunksResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listDocumentChunksResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type listDocumentChunksResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type listDocumentChunksResponseSuccess = (listDocumentChunksResponse200) & {
+  headers: Headers;
+};
+export type listDocumentChunksResponseError = (listDocumentChunksResponse401 | listDocumentChunksResponse403 | listDocumentChunksResponse404 | listDocumentChunksResponse422 | listDocumentChunksResponse500) & {
+  headers: Headers;
+};
+
+export type listDocumentChunksResponse = (listDocumentChunksResponseSuccess | listDocumentChunksResponseError)
+
+export const getListDocumentChunksUrl = (documentId: string,
+    params?: ListDocumentChunksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/documents/${documentId}/chunks?${stringifiedParams}` : `/v1/documents/${documentId}/chunks`
+}
+
+/**
+ * Non-ready documents return an empty list. Chunk ACLs are applied in SQL.
+ * @summary List ACL-visible chunks for a document
+ */
+export const listDocumentChunks = async (documentId: string,
+    params?: ListDocumentChunksParams, options?: Parameters<typeof customInstance>[1]): Promise<listDocumentChunksResponse> => {
+
+  return customInstance<listDocumentChunksResponse>(getListDocumentChunksUrl(documentId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDocumentChunksQueryKey = (documentId: string,
+    params?: ListDocumentChunksParams,) => {
+    const queryKey = [
+    `/v1/documents/${documentId}/chunks`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listDocumentChunks>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getListDocumentChunksQueryOptions = <TData = Awaited<ReturnType<typeof listDocumentChunks>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(documentId: string,
+    params?: ListDocumentChunksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocumentChunks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDocumentChunksQueryKey(documentId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDocumentChunks>>> = ({ signal }) => listDocumentChunks(documentId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: documentId !== null && documentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDocumentChunks>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocumentChunks>>, TError> }
+}
+
+export type ListDocumentChunksQueryResult = NonNullable<Awaited<ReturnType<typeof listDocumentChunks>>>
+export type ListDocumentChunksQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>
+
+
+/**
+ * Non-ready documents return an empty list. Chunk ACLs are applied in SQL.
+ * @summary List ACL-visible chunks for a document
+ */
+export function useListDocumentChunks<TData = Awaited<ReturnType<typeof listDocumentChunks>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string,
+    params: undefined |  ListDocumentChunksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocumentChunks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDocumentChunks>>,
+          TError,
+          Awaited<ReturnType<typeof listDocumentChunks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocumentChunks>>, TError> }
+/**
+ * Non-ready documents return an empty list. Chunk ACLs are applied in SQL.
+ * @summary List ACL-visible chunks for a document
+ */
+export function useListDocumentChunks<TData = Awaited<ReturnType<typeof listDocumentChunks>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string,
+    params?: ListDocumentChunksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocumentChunks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDocumentChunks>>,
+          TError,
+          Awaited<ReturnType<typeof listDocumentChunks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocumentChunks>>, TError> }
+/**
+ * Non-ready documents return an empty list. Chunk ACLs are applied in SQL.
+ * @summary List ACL-visible chunks for a document
+ */
+export function useListDocumentChunks<TData = Awaited<ReturnType<typeof listDocumentChunks>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string,
+    params?: ListDocumentChunksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocumentChunks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocumentChunks>>, TError> }
+/**
+ * Non-ready documents return an empty list. Chunk ACLs are applied in SQL.
+ * @summary List ACL-visible chunks for a document
+ */
+export function useListDocumentChunks<TData = Awaited<ReturnType<typeof listDocumentChunks>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string,
+    params?: ListDocumentChunksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocumentChunks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocumentChunks>>, TError> } {
+
+  const queryOptions = getListDocumentChunksQueryOptions(documentId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDocumentChunks>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getDocumentChunkResponse200 = {
+  data: Chunk
+  status: 200
+}
+
+export type getDocumentChunkResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getDocumentChunkResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getDocumentChunkResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getDocumentChunkResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type getDocumentChunkResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type getDocumentChunkResponseSuccess = (getDocumentChunkResponse200) & {
+  headers: Headers;
+};
+export type getDocumentChunkResponseError = (getDocumentChunkResponse401 | getDocumentChunkResponse403 | getDocumentChunkResponse404 | getDocumentChunkResponse422 | getDocumentChunkResponse500) & {
+  headers: Headers;
+};
+
+export type getDocumentChunkResponse = (getDocumentChunkResponseSuccess | getDocumentChunkResponseError)
+
+export const getGetDocumentChunkUrl = (documentId: string,
+    chunkId: string,) => {
+
+
+
+
+  return `/v1/documents/${documentId}/chunks/${chunkId}`
+}
+
+/**
+ * Chunk ACLs are applied in SQL before content is returned.
+ * @summary Get an ACL-visible document chunk
+ */
+export const getDocumentChunk = async (documentId: string,
+    chunkId: string, options?: Parameters<typeof customInstance>[1]): Promise<getDocumentChunkResponse> => {
+
+  return customInstance<getDocumentChunkResponse>(getGetDocumentChunkUrl(documentId,chunkId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDocumentChunkQueryKey = (documentId: string,
+    chunkId: string,) => {
+    const queryKey = [
+    `/v1/documents/${documentId}/chunks/${chunkId}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getDocumentChunk>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getGetDocumentChunkQueryOptions = <TData = Awaited<ReturnType<typeof getDocumentChunk>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(documentId: string,
+    chunkId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocumentChunk>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDocumentChunkQueryKey(documentId,chunkId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDocumentChunk>>> = ({ signal }) => getDocumentChunk(documentId,chunkId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: documentId !== null && documentId !== undefined && chunkId !== null && chunkId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDocumentChunk>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocumentChunk>>, TError> }
+}
+
+export type GetDocumentChunkQueryResult = NonNullable<Awaited<ReturnType<typeof getDocumentChunk>>>
+export type GetDocumentChunkQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>
+
+
+/**
+ * Chunk ACLs are applied in SQL before content is returned.
+ * @summary Get an ACL-visible document chunk
+ */
+export function useGetDocumentChunk<TData = Awaited<ReturnType<typeof getDocumentChunk>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string,
+    chunkId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocumentChunk>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDocumentChunk>>,
+          TError,
+          Awaited<ReturnType<typeof getDocumentChunk>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocumentChunk>>, TError> }
+/**
+ * Chunk ACLs are applied in SQL before content is returned.
+ * @summary Get an ACL-visible document chunk
+ */
+export function useGetDocumentChunk<TData = Awaited<ReturnType<typeof getDocumentChunk>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string,
+    chunkId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocumentChunk>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDocumentChunk>>,
+          TError,
+          Awaited<ReturnType<typeof getDocumentChunk>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocumentChunk>>, TError> }
+/**
+ * Chunk ACLs are applied in SQL before content is returned.
+ * @summary Get an ACL-visible document chunk
+ */
+export function useGetDocumentChunk<TData = Awaited<ReturnType<typeof getDocumentChunk>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string,
+    chunkId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocumentChunk>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocumentChunk>>, TError> }
+/**
+ * Chunk ACLs are applied in SQL before content is returned.
+ * @summary Get an ACL-visible document chunk
+ */
+export function useGetDocumentChunk<TData = Awaited<ReturnType<typeof getDocumentChunk>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | InternalServerErrorResponse>>(
+ documentId: string,
+    chunkId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocumentChunk>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocumentChunk>>, TError> } {
+
+  const queryOptions = getGetDocumentChunkQueryOptions(documentId,chunkId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDocumentChunk>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

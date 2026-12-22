@@ -1,5 +1,5 @@
 import { FileUp } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import {
   useListAclLabels,
@@ -24,8 +24,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { DocumentDetailSheet } from "@/features/documents/document-detail-sheet"
+import { DocumentProcessingActions } from "@/features/documents/document-processing-actions"
 import { UploadDocumentDialog } from "@/features/documents/upload-document-dialog"
 import { IngestionStatusBadge } from "@/components/rag/ingestion-status-badge"
+
+const STATUS_POLL_INTERVAL_MS = 5_000
+const MAX_STATUS_POLLS = 12
 
 function getItems<T>(data: unknown): T[] {
   if (!data || typeof data !== "object" || !("items" in data) || !Array.isArray(data.items)) {
@@ -60,6 +64,10 @@ function canUpload(role?: Role): boolean {
   return role === "owner" || role === "admin" || role === "editor"
 }
 
+function isActiveStatus(document: Document): boolean {
+  return document.status === "queued" || document.status === "processing"
+}
+
 function statusFor(error: unknown): number | undefined {
   if (!error || typeof error !== "object" || !("response" in error)) return undefined
   const response = error.response
@@ -91,9 +99,11 @@ function DocumentsLoading() {
 
 function DocumentsTable({
   documents,
+  role,
   onSelect,
 }: {
   documents: Document[]
+  role?: Role
   onSelect: (document: Document) => void
 }) {
   return (
@@ -106,6 +116,7 @@ function DocumentsTable({
             <TableHead>Size</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Uploaded</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -131,6 +142,9 @@ function DocumentsTable({
               <TableCell className="text-muted-foreground">
                 {new Date(document.created_at).toLocaleDateString()}
               </TableCell>
+              <TableCell onClick={(event) => event.stopPropagation()}>
+                <DocumentProcessingActions document={document} role={role} />
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -140,8 +154,25 @@ function DocumentsTable({
 }
 
 export function DocumentsPage() {
+  const statusPollCount = useRef(0)
   const session = useGetSession()
-  const documents = useListDocuments(undefined, { query: { retry: false } })
+  const documents = useListDocuments(undefined, {
+    query: {
+      retry: false,
+      refetchInterval: (query) => {
+        const items = getItems<Document>(query.state.data?.data)
+        const hasActiveDocuments = items.some(isActiveStatus)
+        if (!hasActiveDocuments) {
+          statusPollCount.current = 0
+          return false
+        }
+        if (statusPollCount.current >= MAX_STATUS_POLLS) return false
+        statusPollCount.current += 1
+        return STATUS_POLL_INTERVAL_MS
+      },
+      refetchIntervalInBackground: true,
+    },
+  })
   const collections = useListCollections(undefined, { query: { retry: false } })
   const aclLabels = useListAclLabels({ query: { retry: false } })
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -151,10 +182,15 @@ export function DocumentsPage() {
   const documentItems = getItems<Document>(documents.data?.data)
   const collectionItems = getItems<Collection>(collections.data?.data)
   const allAclLabels = getAclLabels(aclLabels.data?.data)
+  const hasActiveDocuments = documentItems.some(isActiveStatus)
   const availableAclLabels =
     role === "owner" || role === "admin"
       ? allAclLabels
       : allAclLabels.filter((label) => sessionAclRoles.includes(label))
+
+  useEffect(() => {
+    if (!hasActiveDocuments) statusPollCount.current = 0
+  }, [hasActiveDocuments])
 
   if (documents.isPending || collections.isPending || aclLabels.isPending || session.isPending) {
     return <DocumentsLoading />
@@ -227,7 +263,7 @@ export function DocumentsPage() {
           </p>
         </div>
       ) : (
-        <DocumentsTable documents={documentItems} onSelect={setSelected} />
+        <DocumentsTable documents={documentItems} role={role} onSelect={setSelected} />
       )}
       <UploadDocumentDialog
         collections={collectionItems}

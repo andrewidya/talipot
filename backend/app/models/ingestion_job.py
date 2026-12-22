@@ -45,6 +45,12 @@ class IngestionJob(TimestampMixin, Base):
             "run_after",
             postgresql_where=text("status = 'queued'"),
         ),
+        Index(
+            "ix_ingestion_jobs_processing_lease",
+            "status",
+            "lease_expires_at",
+            postgresql_where=text("status = 'processing'"),
+        ),
         Index("ix_ingestion_jobs_tenant_status", "tenant_id", "status"),
     )
 
@@ -68,7 +74,13 @@ class IngestionJob(TimestampMixin, Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_token: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(2000))
+    failure_code: Mapped[str | None] = mapped_column(String(64))
+    failure_message: Mapped[str | None] = mapped_column(String(256))
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     tenant: Mapped[Tenant] = relationship(overlaps="ingestion_job")
     document: Mapped[Document] = relationship(

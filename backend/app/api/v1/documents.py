@@ -8,11 +8,13 @@ from fastapi import (
     File,
     Form,
     Header,
+    Query,
     Request,
     Response,
     UploadFile,
 )
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_auth, require_csrf
@@ -20,16 +22,30 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.rate_limit import DatabaseRateLimiter
 from app.db.session import SessionLocal, get_db
+from app.models.document import Document
 from app.schemas.generated.models import (
     AllowedRole,
+    AllowedRole1,
+    BlockType,
+    ChunkList,
     DocumentList,
+    DocumentProcessingResponse,
     DocumentStatus,
     DocumentUploadResponse,
+    EmbeddingProvenance,
     ErrorEnvelope,
+    FailureDetail,
+    HeadingPathItem,
+    ProcessingMetadata,
+    ProcessingProvenance,
+    ReindexDocumentResponse,
+    RetryDocumentResponse,
 )
+from app.schemas.generated.models import Chunk as ChunkSchema
 from app.schemas.generated.models import Document as DocumentSchema
 from app.services.audit import record_event
 from app.services.auth import AuthenticatedSession
+from app.services.chunks import get_chunk, is_document_content_visible, list_chunks
 from app.services.documents import (
     PreparedUpload,
     cleanup_uncommitted_storage,
@@ -39,6 +55,7 @@ from app.services.documents import (
     upload_document,
 )
 from app.services.idempotency import complete, hash_payload, reserve
+from app.services.ingestion import request_reprocessing
 from app.services.storage import LocalFileStorage, cleanup_upload
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -75,8 +92,48 @@ def _schema(document) -> DocumentSchema:
         status=DocumentStatus(document.status),
         allowed_roles=[AllowedRole(root=label) for label in document.allowed_roles],
         metadata=document.document_metadata,
+        processing=_processing_schema(document),
         created_at=document.created_at,
         updated_at=document.updated_at,
+    )
+
+
+def _processing_schema(document) -> ProcessingMetadata | None:
+    job = document.ingestion_job
+    if job is None:
+        return None
+    failure = None
+    if job.failure_code and job.failure_message:
+        failure = FailureDetail(
+            code=job.failure_code,
+            message=job.failure_message,
+            retryable=job.status == "queued",
+        )
+    provenance = None
+    if (
+        document.parser_version
+        and document.chunker_version
+        and document.embedding_model
+        and document.embedding_revision
+        and document.embedding_dimension
+        and document.embedding_prefix
+    ):
+        provenance = ProcessingProvenance(
+            parser_version=document.parser_version,
+            chunker_version=document.chunker_version,
+            embedding_model=document.embedding_model,
+            embedding_revision=document.embedding_revision,
+            embedding_dimension=document.embedding_dimension,
+            embedding_prefix=document.embedding_prefix,
+            processed_at=document.ready_at,
+        )
+    return ProcessingMetadata(
+        attempt_count=job.attempts,
+        run_after=job.run_after,
+        processing_started_at=document.processing_started_at,
+        ready_at=document.ready_at,
+        failure=failure,
+        provenance=provenance,
     )
 
 
@@ -295,3 +352,234 @@ def get_endpoint(
         )
         db.commit()
     return _schema(document)
+
+
+def _processing_response(document, job) -> DocumentProcessingResponse:
+    return DocumentProcessingResponse(
+        document_id=document.id,
+        job_id=job.id,
+        status=DocumentStatus(job.status),
+        attempt_count=job.attempts,
+        run_after=job.run_after,
+    )
+
+
+def _chunk_schema(chunk) -> ChunkSchema:
+    return ChunkSchema(
+        id=chunk.id,
+        document_id=chunk.document_id,
+        chunk_index=chunk.chunk_index,
+        content=chunk.content,
+        allowed_roles=[AllowedRole1(root=role) for role in chunk.allowed_roles],
+        page_start=chunk.page_start,
+        page_end=chunk.page_end,
+        heading_path=[HeadingPathItem(root=item) for item in chunk.heading_path],
+        source_start=chunk.source_start,
+        source_end=chunk.source_end,
+        block_types=[BlockType(block_type) for block_type in chunk.block_types],
+        content_token_count=chunk.content_token_count,
+        embedding_token_count=chunk.embedding_token_count,
+        parser_version=chunk.parser_version,
+        chunker_version=chunk.chunker_version,
+        content_hash=chunk.content_hash,
+        embedding=EmbeddingProvenance(
+            model=chunk.embedding.model,
+            revision=chunk.embedding.revision,
+            dimension=chunk.embedding.dimension,
+            prefix=chunk.embedding.prefix,
+            token_count=chunk.embedding.token_count,
+            input_hash=chunk.embedding.input_hash,
+        ),
+    )
+
+
+def _reprocess_endpoint(
+    action: str,
+    *,
+    document_id: UUID,
+    request: Request,
+    authenticated: AuthenticatedSession,
+    db: Session,
+) -> RetryDocumentResponse | ReindexDocumentResponse:
+    try:
+        document, job = request_reprocessing(
+            db,
+            principal=authenticated.principal,
+            document_id=document_id,
+            action=action,
+        )
+        record_event(
+            db,
+            tenant_id=authenticated.tenant.id,
+            actor_type="user",
+            actor_id=str(authenticated.user.id),
+            action=f"document.{action}",
+            result="ok",
+            request_id=getattr(request.state, "request_id", "req_unknown"),
+            resource_type="document",
+            resource_id=str(document.id),
+            metadata={"attempt_count": job.attempts},
+        )
+        payload = _processing_response(document, job)
+        db.commit()
+        response_model = (
+            RetryDocumentResponse if action == "retry" else ReindexDocumentResponse
+        )
+        return response_model(root=payload)
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/{document_id}/retry",
+    response_model=RetryDocumentResponse,
+    status_code=202,
+    operation_id="retryDocument",
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        500: {"model": ErrorEnvelope},
+    },
+)
+def retry_endpoint(
+    document_id: UUID,
+    request: Request,
+    authenticated: AuthenticatedSession = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> RetryDocumentResponse:
+    return _reprocess_endpoint(
+        "retry",
+        document_id=document_id,
+        request=request,
+        authenticated=authenticated,
+        db=db,
+    )
+
+
+@router.post(
+    "/{document_id}/reindex",
+    response_model=ReindexDocumentResponse,
+    status_code=202,
+    operation_id="reindexDocument",
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        500: {"model": ErrorEnvelope},
+    },
+)
+def reindex_endpoint(
+    document_id: UUID,
+    request: Request,
+    authenticated: AuthenticatedSession = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> ReindexDocumentResponse:
+    return _reprocess_endpoint(
+        "reindex",
+        document_id=document_id,
+        request=request,
+        authenticated=authenticated,
+        db=db,
+    )
+
+
+@router.get(
+    "/{document_id}/chunks",
+    response_model=ChunkList,
+    operation_id="listDocumentChunks",
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        500: {"model": ErrorEnvelope},
+    },
+)
+def list_chunks_endpoint(
+    document_id: UUID,
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=512),
+    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+) -> ChunkList:
+    chunks, next_cursor = list_chunks(
+        db,
+        principal=authenticated.principal,
+        document_id=document_id,
+        limit=limit,
+        cursor=cursor,
+    )
+    document_visible = is_document_content_visible(
+        db, principal=authenticated.principal, document_id=document_id
+    )
+    document_status = db.scalar(
+        select(Document.status).where(
+            Document.id == document_id,
+            Document.tenant_id == authenticated.principal.tenant_id,
+        )
+    )
+    access_denied = not document_visible or document_status != "ready"
+    record_event(
+        db,
+        tenant_id=authenticated.tenant.id,
+        actor_type="user",
+        actor_id=str(authenticated.user.id),
+        action="chunk.access_denied" if access_denied else "chunk.accessed",
+        result="denied" if access_denied else "ok",
+        request_id=getattr(request.state, "request_id", "req_unknown"),
+        resource_type="document",
+        resource_id=str(document_id),
+        metadata={"count": len(chunks)},
+    )
+    db.commit()
+    return ChunkList(
+        items=[_chunk_schema(chunk) for chunk in chunks], next_cursor=next_cursor
+    )
+
+
+@router.get(
+    "/{document_id}/chunks/{chunk_id}",
+    response_model=ChunkSchema,
+    operation_id="getDocumentChunk",
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        500: {"model": ErrorEnvelope},
+    },
+)
+def get_chunk_endpoint(
+    document_id: UUID,
+    chunk_id: UUID,
+    request: Request,
+    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+) -> ChunkSchema:
+    chunk = get_chunk(
+        db,
+        principal=authenticated.principal,
+        chunk_id=chunk_id,
+        document_id=document_id,
+    )
+    record_event(
+        db,
+        tenant_id=authenticated.tenant.id,
+        actor_type="user",
+        actor_id=str(authenticated.user.id),
+        action="chunk.accessed",
+        result="ok",
+        request_id=getattr(request.state, "request_id", "req_unknown"),
+        resource_type="chunk",
+        resource_id=str(chunk_id),
+        metadata={"count": 1},
+    )
+    db.commit()
+    return _chunk_schema(chunk)

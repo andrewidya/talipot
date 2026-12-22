@@ -31,7 +31,19 @@ SENSITIVE_KEYS = {
     "secret",
     "session",
     "session_token",
+    "storage_key",
+    "storage_path",
     "token",
+}
+
+_BOUNDED_AUDIT_METADATA_KEYS = {
+    "chunk.accessed": {"count"},
+    "chunk.access_denied": {"count"},
+    "document.retry": {"attempt_count"},
+    "document.reindex": {"attempt_count"},
+    "document.ingestion_ready": {"attempt_count", "failure_code"},
+    "document.ingestion_retry": {"attempt_count", "failure_code"},
+    "document.ingestion_failed": {"attempt_count", "failure_code"},
 }
 
 
@@ -46,6 +58,26 @@ def redact_metadata(value: Any) -> Any:
     if isinstance(value, list):
         return [redact_metadata(item) for item in value]
     return value
+
+
+def _bounded_audit_metadata(action: str, metadata: dict[str, Any]) -> dict[str, Any]:
+    allowed_keys = _BOUNDED_AUDIT_METADATA_KEYS.get(action)
+    if allowed_keys is None:
+        return redact_metadata(metadata)
+
+    bounded: dict[str, Any] = {}
+    for key in allowed_keys:
+        value = metadata.get(key)
+        if key == "count" or key == "attempt_count":
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 0 <= value <= 100_000
+            ):
+                bounded[key] = value
+        elif key == "failure_code" and isinstance(value, str) and 0 < len(value) <= 64:
+            bounded[key] = value
+    return bounded
 
 
 def record_event(
@@ -80,7 +112,7 @@ def record_event(
         request_id=request_id,
         ip=normalized_ip,
         user_agent=user_agent,
-        event_metadata=redact_metadata(metadata or {}),
+        event_metadata=_bounded_audit_metadata(action, metadata or {}),
     )
     try:
         db.add(event)

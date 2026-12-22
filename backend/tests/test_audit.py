@@ -205,6 +205,36 @@ def test_content_mutations_and_denials_are_auditable(db_session) -> None:
     assert uploaded.event_metadata["document_content"] == "[REDACTED]"
 
 
+def test_ingestion_audit_metadata_is_bounded_and_redacted(db_session) -> None:
+    tenant, owner, _ = _seed_members(db_session)
+    event = record_event(
+        db_session,
+        tenant_id=tenant.id,
+        actor_type="worker",
+        actor_id="ingestion-worker",
+        action="document.ingestion_failed",
+        result="failed",
+        request_id="job:test",
+        resource_type="document",
+        resource_id="document-id",
+        metadata={
+            "attempt_count": 2,
+            "failure_code": "parser_malformed",
+            "document_content": "must-not-persist",
+            "storage_path": "/private/document",
+            "embedding_vector": [0.1, 0.2],
+            "diagnostic": "parser internals",
+        },
+    )
+    db_session.commit()
+
+    assert event.event_metadata == {
+        "attempt_count": 2,
+        "failure_code": "parser_malformed",
+    }
+    assert str(owner.id) not in str(event.event_metadata)
+
+
 def test_authenticated_content_denials_are_audited(db_session) -> None:
     tenant, owner, _ = _seed_members(db_session)
     app.dependency_overrides[get_db] = lambda: db_session

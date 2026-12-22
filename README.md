@@ -7,9 +7,8 @@ It provides document ingestion, indexing, scoped retrieval, citations, access
 control, and observability. Answer generation and chat orchestration are outside
 the product boundary.
 
-> Status: Pre-MVP. Phases 1 and 2 are complete, covering the authentication
-> foundation and content upload and metadata foundation. Ingestion and retrieval
-> are still planned.
+> Status: Pre-MVP. Phases 1, 2, and 3 are complete, covering authentication,
+> content foundation, and document ingestion. Retrieval is the next planned phase.
 
 ## Current Status
 
@@ -28,18 +27,21 @@ Implemented:
 - Multipart document uploads with validation, private storage, deduplication, and
   idempotency
 - Collections and Documents admin console pages
+- PostgreSQL-backed ingestion workers with lease fencing, retries, and bounded concurrency
+- PDF, DOCX, Markdown, HTML, and plain-text parsing with bounded execution
+- Deterministic chunking, atomic chunk replacement, and fixed-dimension embeddings
+- Retry, reindex, failure details, SQL-level chunk ACL filtering, and chunk inspection
+- Ingestion audit events with bounded metadata redaction
 
 Planned for the MVP:
 
-- Asynchronous ingestion pipeline and PostgreSQL worker queue
-- PDF, DOCX, Markdown, HTML, and plain-text parsing
-- Chunking and embeddings
 - Hybrid retrieval with pgvector and keyword search
-- Chunk-level ACL filtering
 - API keys and MCP access
-- Retrieval playground and chunk inspector
+- Retrieval playground
 
-See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence.
+See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence and
+the archived Phase 3 change at
+`openspec/changes/archive/2026-12-22-phase-3-ingestion-pipeline/`.
 
 ## Product Scope
 

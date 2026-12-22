@@ -31,6 +31,8 @@ class DocumentStorage(Protocol):
 
     def exists(self, storage_key: str) -> bool: ...
 
+    def read(self, storage_key: str, *, max_bytes: int) -> bytes: ...
+
 
 def sanitize_filename(filename: str | None) -> str:
     candidate = (filename or "upload").replace("\\", "/").rsplit("/", 1)[-1]
@@ -97,6 +99,23 @@ class LocalFileStorage:
 
     def exists(self, storage_key: str) -> bool:
         return self._path_for(storage_key).is_file()
+
+    def read(self, storage_key: str, *, max_bytes: int) -> bytes:
+        path = self._path_for(storage_key)
+        try:
+            if path.stat().st_size > max_bytes:
+                raise AppError(
+                    "resource_limit", "The document exceeds a processing limit.", 422
+                )
+            return path.read_bytes()
+        except AppError:
+            raise
+        except OSError as error:
+            raise AppError(
+                "storage_unavailable",
+                "Document storage is temporarily unavailable.",
+                503,
+            ) from error
 
 
 def read_upload(

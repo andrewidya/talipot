@@ -1,13 +1,18 @@
 from functools import lru_cache
+from typing import Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_DATABASE_URL = (
     "postgresql+psycopg://rag_brain:rag_brain_dev@localhost:5433/rag_brain"
 )
 DEVELOPMENT_SECRETS = {"development-only-change-me", "change-me"}
+EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
+EMBEDDING_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+EMBEDDING_DIMENSION = 384
+EMBEDDING_PREFIX = "passage: "
 
 
 class Settings(BaseSettings):
@@ -32,6 +37,38 @@ class Settings(BaseSettings):
     collection_name_max_length: int = Field(default=120, gt=0, le=120)
     collection_chunk_size_default: int = Field(default=512, ge=128, le=2048)
     collection_chunk_overlap_default: int = Field(default=64, ge=0, le=512)
+    worker_concurrency: int = Field(default=2, ge=1, le=16)
+    worker_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60)
+    ingestion_lease_seconds: int = Field(default=300, ge=30, le=3600)
+    ingestion_stale_timeout_seconds: int = Field(default=900, gt=300, le=86400)
+    ingestion_max_attempts: int = Field(default=3, ge=1, le=10)
+    ingestion_retry_base_seconds: int = Field(default=30, ge=1, le=3600)
+    ingestion_retry_max_seconds: int = Field(default=3600, ge=1, le=86400)
+    parser_max_bytes: int = Field(default=25 * 1024 * 1024, gt=0, le=25 * 1024 * 1024)
+    parser_timeout_seconds: int = Field(default=120, ge=1, le=600)
+    parser_max_blocks: int = Field(default=10_000, ge=1, le=100_000)
+    chunker_max_chunks: int = Field(default=10_000, ge=1, le=100_000)
+    chunker_version: str = Field(default="chunker-v1", min_length=1, max_length=64)
+    embedding_batch_size: int = Field(default=32, ge=1, le=128)
+    embedding_max_tokens: int = Field(default=8192, ge=1, le=8192)
+    embedding_model: str = Field(default=EMBEDDING_MODEL, min_length=1, max_length=128)
+    embedding_revision: str = Field(
+        default=EMBEDDING_REVISION, min_length=1, max_length=128
+    )
+    embedding_dimension: int = Field(
+        default=EMBEDDING_DIMENSION,
+        ge=EMBEDDING_DIMENSION,
+        le=EMBEDDING_DIMENSION,
+    )
+    embedding_prefix: str = Field(default=EMBEDDING_PREFIX, min_length=1, max_length=32)
+    embedding_model_path: str = Field(
+        default=".data/models/multilingual-e5-small", min_length=1, max_length=512
+    )
+    embedding_manifest_path: str = Field(
+        default=".data/models/multilingual-e5-small/manifest.json",
+        min_length=1,
+        max_length=512,
+    )
     invitation_expiry_days: int = 7
     login_rate_limit_attempts: int = 5
     login_rate_limit_window_seconds: int = 900
@@ -45,6 +82,32 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def validate_ingestion_configuration(self) -> Self:
+        errors: list[str] = []
+        if self.parser_max_bytes > self.upload_max_bytes:
+            errors.append("PARSER_MAX_BYTES cannot exceed UPLOAD_MAX_BYTES")
+        if self.ingestion_stale_timeout_seconds <= self.ingestion_lease_seconds:
+            errors.append(
+                "INGESTION_STALE_TIMEOUT_SECONDS must exceed INGESTION_LEASE_SECONDS"
+            )
+        if self.ingestion_retry_max_seconds < self.ingestion_retry_base_seconds:
+            errors.append(
+                "INGESTION_RETRY_MAX_SECONDS must be at least "
+                "INGESTION_RETRY_BASE_SECONDS"
+            )
+        if self.embedding_model != EMBEDDING_MODEL:
+            errors.append("EMBEDDING_MODEL is not an approved profile")
+        if self.embedding_revision != EMBEDDING_REVISION:
+            errors.append("EMBEDDING_REVISION is not the approved profile revision")
+        if self.embedding_dimension != EMBEDDING_DIMENSION:
+            errors.append(f"EMBEDDING_DIMENSION must be {EMBEDDING_DIMENSION}")
+        if self.embedding_prefix != EMBEDDING_PREFIX:
+            errors.append("EMBEDDING_PREFIX must be 'passage: '")
+        if errors:
+            raise ValueError("Invalid ingestion configuration: " + "; ".join(errors))
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:
