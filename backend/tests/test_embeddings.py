@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+import app.core.ml_models as ml_models
 from app.core.config import (
     EMBEDDING_DIMENSION,
     EMBEDDING_MODEL,
@@ -137,6 +138,24 @@ def test_runtime_loader_constructs_model_once() -> None:
     assert len(models) == 1
 
 
+def test_custom_fastembed_registration_preserves_approved_profile(monkeypatch) -> None:
+    registration: dict[str, object] = {}
+    monkeypatch.setattr(ml_models, "_custom_embedding_registered", False)
+    monkeypatch.setattr(ml_models.TextEmbedding, "list_supported_models", lambda: [])
+    monkeypatch.setattr(
+        ml_models.TextEmbedding,
+        "add_custom_model",
+        lambda **kwargs: registration.update(kwargs),
+    )
+
+    ml_models._register_custom_embedding_model()
+
+    assert registration["model"] == EMBEDDING_MODEL
+    assert registration["dim"] == EMBEDDING_DIMENSION
+    assert registration["model_file"] == "onnx/model.onnx"
+    assert registration["normalization"] is True
+
+
 def test_runtime_rejects_unapproved_profile() -> None:
     profile = EmbeddingProfile(
         model="unapproved-model",
@@ -185,3 +204,74 @@ def test_pinned_artifact_manifest_verifies_model_and_file_hash(tmp_path) -> None
     assert (
         _verify_pinned_artifact(settings, runtime().profile) == artifact_path.resolve()
     )
+
+
+def test_pinned_artifact_manifest_rejects_path_traversal(tmp_path) -> None:
+    artifact_path = tmp_path / "model"
+    artifact_path.mkdir()
+    manifest_path = artifact_path / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "model": EMBEDDING_MODEL,
+                "revision": EMBEDDING_REVISION,
+                "dimension": EMBEDDING_DIMENSION,
+                "files": {"../outside.onnx": "0" * 64},
+            }
+        )
+    )
+    settings = Settings(
+        embedding_model_path=str(artifact_path),
+        embedding_manifest_path=str(manifest_path),
+    )
+
+    with pytest.raises(EmbeddingRuntimeError, match="unsafe path"):
+        _verify_pinned_artifact(settings, runtime().profile)
+
+
+def test_pinned_artifact_manifest_rejects_profile_mismatch(tmp_path) -> None:
+    artifact_path = tmp_path / "model"
+    artifact_path.mkdir()
+    manifest_path = artifact_path / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "model": "other/model",
+                "revision": EMBEDDING_REVISION,
+                "dimension": EMBEDDING_DIMENSION,
+                "files": {"model.onnx": "0" * 64},
+            }
+        )
+    )
+    settings = Settings(
+        embedding_model_path=str(artifact_path),
+        embedding_manifest_path=str(manifest_path),
+    )
+
+    with pytest.raises(EmbeddingRuntimeError, match="does not match"):
+        _verify_pinned_artifact(settings, runtime().profile)
+
+
+def test_pinned_artifact_manifest_rejects_checksum_mismatch(tmp_path) -> None:
+    artifact_path = tmp_path / "model"
+    artifact_path.mkdir()
+    model_file = artifact_path / "model.onnx"
+    model_file.write_bytes(b"actual")
+    manifest_path = artifact_path / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "model": EMBEDDING_MODEL,
+                "revision": EMBEDDING_REVISION,
+                "dimension": EMBEDDING_DIMENSION,
+                "files": {"model.onnx": "0" * 64},
+            }
+        )
+    )
+    settings = Settings(
+        embedding_model_path=str(artifact_path),
+        embedding_manifest_path=str(manifest_path),
+    )
+
+    with pytest.raises(EmbeddingRuntimeError, match="checksum"):
+        _verify_pinned_artifact(settings, runtime().profile)

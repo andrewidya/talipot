@@ -82,6 +82,16 @@ keyword pool, and RRF SHALL be `sum(1 / (60 + source_rank))`.
 - **WHEN** neither candidate source finds an authorized chunk
 - **THEN** the system returns an empty result list and no protected content
 
+### Requirement: Query embedding uses the verified profile
+
+The query embedding runtime SHALL use the same verified `multilingual-e5-small`
+profile and dimension `384` as ingestion.
+
+#### Scenario: Query embedding uses the verified profile
+
+- **WHEN** a search request creates a query vector
+- **THEN** the runtime uses the verified `multilingual-e5-small` artifact with dimension `384` and the `query: ` prefix
+
 ### Requirement: Top-k and candidate work are bounded
 
 The system SHALL enforce default `top_k` 8, maximum `top_k` 50, vector and

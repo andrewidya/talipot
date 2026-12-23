@@ -635,6 +635,7 @@ def request_reprocessing(
         raise AppError("conflict", "The document is not in a reprocessable state.", 409)
     current_time = _utcnow(now)
     job.status = "queued"
+    job.attempts = 0
     job.run_after = current_time
     job.failure_code = None
     job.failure_message = None

@@ -8,6 +8,7 @@ from threading import Lock
 from typing import Any, Protocol
 
 from fastembed import TextEmbedding
+from fastembed.common.model_description import ModelSource, PoolingType
 from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 from app.core.config import (
@@ -80,6 +81,7 @@ class EmbeddingRuntime:
         artifact_verified = False
         if model_factory is TextEmbedding:
             artifact_path = _verify_pinned_artifact(resolved_settings, profile)
+            _register_custom_embedding_model()
             model_kwargs.update(
                 specific_model_path=str(artifact_path),
                 local_files_only=True,
@@ -194,9 +196,15 @@ def _read_pinned_manifest(
 
 
 def _verify_artifact_files(artifact_path: Path, files: dict[str, str]) -> None:
+    resolved_artifact_path = artifact_path.resolve()
     for relative_path, expected_hash in files.items():
-        file_path = (artifact_path / relative_path).resolve()
-        if artifact_path not in file_path.parents or not file_path.is_file():
+        relative = Path(relative_path)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise EmbeddingRuntimeError(
+                "Pinned embedding manifest contains an unsafe path."
+            )
+        file_path = (resolved_artifact_path / relative).resolve()
+        if resolved_artifact_path not in file_path.parents or not file_path.is_file():
             raise EmbeddingRuntimeError(
                 "Pinned embedding model artifact is incomplete."
             )
@@ -263,6 +271,33 @@ class EmbeddingRuntimeLoader:
 
 
 _embedding_runtime_loader = EmbeddingRuntimeLoader()
+
+
+_custom_embedding_registration_lock = Lock()
+_custom_embedding_registered = False
+
+
+def _register_custom_embedding_model() -> None:
+    global _custom_embedding_registered
+    if _custom_embedding_registered:
+        return
+    with _custom_embedding_registration_lock:
+        if _custom_embedding_registered:
+            return
+        supported_models = TextEmbedding.list_supported_models()
+        if not any(
+            model.get("model", "").lower() == EMBEDDING_MODEL.lower()
+            for model in supported_models
+        ):
+            TextEmbedding.add_custom_model(
+                model=EMBEDDING_MODEL,
+                pooling=PoolingType.MEAN,
+                normalization=True,
+                sources=ModelSource(hf=EMBEDDING_MODEL),
+                dim=EMBEDDING_DIMENSION,
+                model_file="onnx/model.onnx",
+            )
+        _custom_embedding_registered = True
 
 
 def load_embedding_runtime() -> EmbeddingRuntime:

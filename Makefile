@@ -1,5 +1,5 @@
 .PHONY: generate setup setup-backend setup-frontend setup-precommit \
-        dev-backend dev-frontend test test-backend test-frontend \
+        dev-backend dev-frontend dev-worker test test-backend test-frontend \
         lint lint-backend lint-frontend lint-all \
         db-up db-down db-reset db-logs db-psql \
         db-migrate db-migrate-check db-migrate-down bootstrap-backend
@@ -75,6 +75,9 @@ dev-backend:
 
 dev-frontend:
 	cd frontend && npm run dev
+
+dev-worker:
+	cd backend && uv run python -m app.workers.main
 
 test-backend:
 	cd backend && uv run pytest

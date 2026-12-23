@@ -161,6 +161,20 @@ run after migrations have been applied.
 
 ### 5. Start the backend
 
+Provision the pinned embedding artifact once before starting the API or worker:
+
+```bash
+cd backend
+uv run python -m app.core.model_artifacts
+cd ..
+```
+
+The command downloads `intfloat/multilingual-e5-small` at revision
+`614241f622f53c4eeff9890bdc4f31cfecc418b3`, stores the ONNX model and tokenizer
+files under `backend/.data/models/multilingual-e5-small/`, and writes a SHA-256
+manifest. Runtime loading is local-only and fails closed if the artifact is
+missing or modified.
+
 ```bash
 make dev-backend
 ```

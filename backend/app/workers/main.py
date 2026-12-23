@@ -133,6 +133,12 @@ class IngestionWorker:
                 stop_heartbeat.set()
                 heartbeat.join(timeout=2)
             if outcome.status != "stale":
+                logger.info(
+                    "ingestion job finished status=%s attempts=%s failure_code=%s",
+                    outcome.status,
+                    outcome.attempts,
+                    outcome.failure_code or "none",
+                )
                 action = {
                     "ready": "document.ingestion_ready",
                     "queued": "document.ingestion_retry",
@@ -206,7 +212,13 @@ def main() -> int:
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
     try:
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s %(levelname)s %(name)s %(message)s",
+        )
+        logger.info("ingestion worker starting")
         worker.start()
+        logger.info("ingestion worker ready")
         if args.once:
             worker.run_once()
         else:

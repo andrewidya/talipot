@@ -103,6 +103,13 @@ def test_retry_reuses_job_and_returns_accepted_state(db_session) -> None:
             db_session.query(IngestionJob).filter_by(document_id=document.id).count()
             == 1
         )
+        assert (
+            db_session.query(IngestionJob)
+            .filter_by(document_id=document.id)
+            .one()
+            .attempts
+            == 0
+        )
     finally:
         client.close()
         app.dependency_overrides.clear()
