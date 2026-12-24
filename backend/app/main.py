@@ -39,12 +39,17 @@ async def lifespan(application: FastAPI):
         application.state.embedding_runtime = None
     application.state.reranker_runtime = load_reranker_runtime()
     runtime_mcp = mcp
+    runtime_http_app = mcp_http_app
     if getattr(application.state, "mcp_runtime_started", False):
         runtime_mcp, runtime_http_app = create_mcp_runtime()
         for route in application.routes:
             if getattr(route, "path", None) in {"", "/mcp"}:
                 route.app = runtime_http_app
                 break
+    runtime_http_app.configure_runtime(
+        embedding_runtime=application.state.embedding_runtime,
+        reranker_runtime=application.state.reranker_runtime,
+    )
     application.state.mcp_runtime_started = True
     async with runtime_mcp.session_manager.run():
         yield

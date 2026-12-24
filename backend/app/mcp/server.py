@@ -285,9 +285,9 @@ def search_knowledge(
 
     def operation(db: Session, principal, request_id: str) -> dict[str, Any]:
         require_effective_read(principal)
-        request = ctx.request_context.request
-        runtime = getattr(request.app.state, "embedding_runtime", None)
-        reranker = getattr(request.app.state, "reranker_runtime", None)
+        state, _ = _request_state(ctx)
+        runtime = state.get("embedding_runtime")
+        reranker = state.get("reranker_runtime")
         try:
             results, rerank_applied = search(
                 db,
@@ -470,6 +470,14 @@ def _configure_strict_tool_inputs(server: MCPServer) -> None:
 class McpAuthMiddleware:
     def __init__(self, app):
         self.app = app
+        self._embedding_runtime = None
+        self._reranker_runtime = None
+
+    def configure_runtime(
+        self, *, embedding_runtime: Any, reranker_runtime: Any
+    ) -> None:
+        self._embedding_runtime = embedding_runtime
+        self._reranker_runtime = reranker_runtime
 
     async def __call__(self, scope, receive, send):
         if scope.get("type") != "http":
@@ -497,7 +505,12 @@ class McpAuthMiddleware:
             db.commit()
             scope.setdefault("state", {})
             scope["state"].update(
-                {"mcp_principal": authenticated.principal, "mcp_db": db}
+                {
+                    "mcp_principal": authenticated.principal,
+                    "mcp_db": db,
+                    "embedding_runtime": self._embedding_runtime,
+                    "reranker_runtime": self._reranker_runtime,
+                }
             )
             await self.app(scope, receive, send)
         except AppError as error:
