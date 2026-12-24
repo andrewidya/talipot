@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_auth, require_csrf
+from app.api.deps import get_current_session, require_csrf
 from app.api.v1.auth import _auth_response
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -105,7 +105,7 @@ def accept_endpoint(
 def list_endpoint(
     limit: int = 20,
     cursor: str | None = None,
-    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    authenticated: AuthenticatedSession = Depends(get_current_session),
     db: Session = Depends(get_db),
 ) -> ListInvitation:
     invitations, next_cursor = list_invitations(

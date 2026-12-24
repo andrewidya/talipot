@@ -64,6 +64,24 @@ Phase 4, `phase-4-retrieval-core`, is complete and archived:
 Phase 4 is archived at
 `openspec/changes/archive/2026-12-23-phase-4-retrieval-core/`.
 
+Phase 5, `phase-5-api-keys-mcp`, is complete and archived:
+
+- Tenant-bound API keys with Argon2id-hashed secrets, one-time disclosure,
+  `read`/`ingest` scopes, ACL bindings, expiry, revocation, last-used tracking,
+  and per-key/per-tenant rate limits.
+- Bearer API-key authentication for permitted REST reads and ingestion while
+  preserving session-only management routes and CSRF protection for cookies.
+- Streamable HTTP MCP at `/mcp` with exactly four tools and an environment-configured
+  stdio proxy that connects to HTTP only.
+- Shared REST/MCP authorization and service calls for retrieval, documents,
+  collections, and text ingestion with stable errors, request IDs, no-store responses,
+  audit events, and atomic ingestion commits.
+- API Keys and MCP Connections frontend pages with generated API hooks, one-time
+  secret handling, safe configuration snippets, and loading/error/forbidden states.
+
+Phase 5 is archived at
+`openspec/changes/archive/2026-12-24-phase-5-api-keys-mcp/`.
+
 ## Gate 1: Policy and Baseline
 
 Status: Complete. This gate was completed before content ingestion.
@@ -215,29 +233,32 @@ so reranking uses the approved RRF fallback until the local artifacts are instal
 
 ## Phase 5: API Keys and MCP
 
-Suggested OpenSpec change: `phase-5-api-keys-mcp`.
+Status: Complete. Archived at
+`openspec/changes/archive/2026-12-24-phase-5-api-keys-mcp/`.
+
+OpenSpec change: `phase-5-api-keys-mcp`.
 
 ### Backend
 
-- Add tenant-bound `api_keys` with prefix, hashed secret, scopes, expiry, and revocation.
+- Implement tenant-bound `api_keys` with prefix, hashed secret, scopes, expiry, and revocation.
 - Show the secret only once at creation.
-- Add `read` and `ingest` scopes.
-- Add bearer authentication that resolves the same principal shape used by sessions.
-- Add per-key and per-tenant rate limiting.
-- Add streamable HTTP MCP at `/mcp`.
-- Add the MCP tools:
+- Implement `read` and `ingest` scopes.
+- Implement bearer authentication that resolves the same principal shape used by sessions.
+- Implement per-key and per-tenant rate limiting.
+- Implement streamable HTTP MCP at `/mcp`.
+- Implement the MCP tools:
   - `search_knowledge` with `read` scope.
   - `get_document` with `read` scope.
   - `list_collections` with `read` scope.
   - `ingest_text` with `ingest` scope.
-- Add the stdio wrapper that proxies to HTTP and never connects to the database.
+- Implement the stdio wrapper that proxies to HTTP and never connects to the database.
 - Audit key lifecycle and MCP calls.
 
 ### Frontend
 
-- Add API Keys page with one-time secret reveal and revoke flow.
-- Add MCP Connections page with configuration and connection guidance.
-- Add secret copy, expiry, revoked, and error states.
+- Implement the API Keys page with one-time secret reveal and revoke flow.
+- Implement the MCP Connections page with configuration and connection guidance.
+- Implement secret copy, expiry, revoked, and error states.
 
 ### Exit Criteria
 
@@ -251,12 +272,18 @@ Suggested OpenSpec change: `phase-5-api-keys-mcp`.
 References: `docs/architecture.md` MCP Integration section and
 `docs/security.md` MCP Security section.
 
+Verification: 215 backend tests and 61 frontend tests passed; OpenAPI lint and
+generation, Alembic checks, Ruff, typecheck, frontend format, production build,
+and `npm audit` passed. `pip-audit` and `gitleaks` were unavailable in the
+environment. ESLint reported existing non-blocking complexity and function-length
+warnings.
+
 ## Phase 6: Admin Console and Observability
 
 Suggested OpenSpec change: `phase-6-admin-console`.
 
 - Add dashboard ingestion, document, query, and worker metrics.
-- Complete Documents, Collections, Playground, API Keys, and MCP pages.
+- Add cross-page observability to Documents, Collections, Playground, API Keys, and MCP.
 - Add Audit Log UI with tenant-scoped filters and pagination.
 - Add Settings page for workspace and operational configuration.
 - Add content mutation, key lifecycle, ingestion, and MCP audit events.
@@ -317,7 +344,7 @@ The first MVP is complete when:
 
 ## Immediate Next Step
 
-1. Create branch `feature/api-keys-mcp` from `develop` with a dedicated worktree.
-2. Create the `phase-5-api-keys-mcp` OpenSpec proposal.
-3. Implement tenant-bound API keys, bearer verification, and the shared MCP access
-   surface without bypassing the retrieval authorization service.
+1. Create branch `feature/admin-console` from `develop` with a dedicated worktree.
+2. Create the `phase-6-admin-console` OpenSpec proposal.
+3. Add admin-console observability, audit-log UI, workspace settings, and operational
+   metrics without weakening backend authorization or tenant isolation.

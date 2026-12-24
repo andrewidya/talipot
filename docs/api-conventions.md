@@ -1,7 +1,7 @@
 # API Conventions
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-24
 Related: `contracts/openapi.yaml`, `docs/architecture.md`, `docs/rbac-matrix.md`
 
 ## 1. Principles
@@ -40,7 +40,8 @@ Rules:
 - Read endpoints never accept `acl_roles`.
 - Cookie-authenticated mutations require `X-CSRF-Token`.
 - The MVP provisions one workspace per deployment and has no tenant-switching endpoint.
-- API key format: `rbk_<prefix>_<secret>`; only the prefix is stored in clear.
+- API key format: `rbk_<prefix>_<secret>`; only the prefix and Argon2id hash are
+  persisted. The full secret is returned only by successful creation.
 
 ## 4. Resource and Field Conventions
 
@@ -214,6 +215,8 @@ Validation errors put field-level details in `error.details`.
 - Concurrent identical requests are serialized; later requests replay the first
   committed response.
 - If the owning transaction rolls back, a later request may execute normally.
+- API-key creation replays safe metadata and never discloses its one-time secret a
+  second time.
 - Document upload deduplicates by `(tenant_id, collection_id, content_hash)`.
 - A duplicate upload returns the existing document with `deduplicated: true`.
 - Reindex while a job is active returns `202` with the active job.
@@ -259,7 +262,7 @@ Rules:
 - `query` length: 1 to 2000 characters.
 - `top_k`: 1 to 50, default 8.
 - `collection_ids`: optional; empty means all visible collections.
-- `rerank`: default true.
+- `rerank`: default false.
 - No `tenant_id` and no `acl_roles` in the request.
 - No arbitrary metadata filters in MVP.
 
@@ -270,30 +273,28 @@ Response:
   "results": [
     {
       "document_id": "018f...",
+      "collection_id": "018f...",
       "document_title": "Employee Handbook",
       "chunk_id": "018f...",
       "chunk_index": 3,
       "content": "...",
-      "score": 0.82,
+      "allowed_roles": ["public"],
+      "final_score": 0.82,
       "vector_score": 0.79,
       "keyword_score": 0.61,
+      "rrf_score": 0.72,
       "rerank_score": 0.91,
-      "citation": {
-        "page_from": 4,
-        "page_to": 4
-      }
+      "page_start": 4,
+      "page_end": 4,
+      "citation": "document:018f0000-0000-0000-0000-000000000000#chunk:3"
     }
   ],
-  "meta": {
-    "candidate_count": 100,
-    "rerank": true,
-    "latency_ms": 214
-  }
+  "rerank_applied": true
 }
 ```
 
-`score` is the final ranking score. Component scores are diagnostic and may be
-absent when rerank is disabled.
+`final_score` is the final ranking score. Component scores are diagnostic and may
+be absent when rerank is disabled.
 
 ## 12. Async Ingestion
 
@@ -319,7 +320,9 @@ Rules:
 - Read tools never accept tenant or ACL parameters.
 - `ingest_text` accepts `acl_roles`, constrained to the key's ACL roles.
 - Tool errors are MCP tool errors, not HTTP envelopes.
-- Every tool result includes a `request_id` in metadata.
+- Every stable tool error includes a machine-readable code and `request_id`.
+- MCP success and error responses use `Cache-Control: no-store` where the transport
+  supports response headers.
 
 ## 14. Security Headers and CORS
 
@@ -360,6 +363,4 @@ Rules:
 - Final auth endpoints and login flow.
 - Whether search supports metadata filters in MVP.
 - Multipart encoding for repeated `acl_roles`.
-- MCP tool result shape and pagination.
-- API key prefix length and rotation policy.
 - Whether to expose total counts for small lists.

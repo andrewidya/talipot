@@ -21,6 +21,7 @@ from app.models.membership import Membership
 from app.models.session import SessionRecord
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.services.api_keys import ApiKeyCredentials, verify_api_key
 
 DUMMY_PASSWORD_HASH = hash_password("dummy-login-password-that-is-never-valid")
 
@@ -39,7 +40,46 @@ class AuthenticatedSession:
             tenant_id=self.tenant.id,
             role=self.membership.role,
             acl_roles=tuple(self.membership.acl_roles),
+            auth_type="session",
         )
+
+    @property
+    def actor_type(self) -> str:
+        return "user"
+
+    @property
+    def actor_id(self) -> str:
+        return str(self.user.id)
+
+
+@dataclass(frozen=True)
+class AuthenticatedApiKey:
+    credentials: ApiKeyCredentials
+    tenant: Tenant
+
+    @property
+    def principal(self) -> Principal:
+        return self.credentials.principal
+
+    @property
+    def user(self) -> None:
+        return None
+
+    @property
+    def membership(self) -> None:
+        return None
+
+    @property
+    def session(self) -> None:
+        return None
+
+    @property
+    def actor_type(self) -> str:
+        return "api_key"
+
+    @property
+    def actor_id(self) -> str:
+        return str(self.credentials.key.id)
 
 
 @dataclass(frozen=True)
@@ -209,6 +249,22 @@ def get_authenticated_session(
         tenant=tenant,
         membership=membership,
     )
+
+
+def get_authenticated_api_key(
+    db: Session, authorization: str | None, *, request_id: str = "req_unknown"
+) -> AuthenticatedApiKey:
+    if not authorization:
+        raise AppError("unauthenticated", "Authentication is required.", 401)
+    scheme, separator, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not separator or not token.strip():
+        raise AppError("unauthenticated", "Authentication is required.", 401)
+    credentials = verify_api_key(db, token.strip(), request_id=request_id)
+    tenant = db.get(Tenant, credentials.key.tenant_id)
+    if tenant is None:
+        raise AppError("unauthenticated", "Authentication is required.", 401)
+    db.commit()
+    return AuthenticatedApiKey(credentials=credentials, tenant=tenant)
 
 
 def refresh_csrf(db: Session, authenticated: AuthenticatedSession) -> str:

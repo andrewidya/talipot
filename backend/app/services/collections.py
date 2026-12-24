@@ -10,6 +10,7 @@ from app.core.pagination import decode_cursor, encode_cursor
 from app.core.rbac import Principal, require_role
 from app.models.collection import Collection
 from app.models.document import Document
+from app.services.api_keys import require_effective_read
 
 
 def _validate_chunking(chunk_size: int, chunk_overlap: int) -> None:
@@ -28,6 +29,7 @@ def list_collections(
     limit: int = 20,
     cursor: str | None = None,
 ) -> tuple[list[Collection], str | None]:
+    require_effective_read(principal)
     page_size = min(max(limit, 1), 100)
     query = select(Collection).where(Collection.tenant_id == principal.tenant_id)
     if cursor:
@@ -56,6 +58,7 @@ def list_collections(
 def get_collection(
     db: Session, *, principal: Principal, collection_id: UUID
 ) -> Collection:
+    require_effective_read(principal)
     collection = db.scalar(
         select(Collection).where(
             Collection.id == collection_id,

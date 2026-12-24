@@ -10,6 +10,8 @@ import { MembersPage } from "@/features/members/members-page"
 import { CollectionsPage } from "@/features/collections/collections-page"
 import { DocumentsPage } from "@/features/documents/documents-page"
 import { PlaygroundPage } from "@/features/playground/playground-page"
+import { ApiKeysPage } from "@/features/api-keys/api-keys-page"
+import { McpConnectionsPage } from "@/features/mcp/mcp-connections-page"
 
 export function AppRouter() {
   return (
@@ -62,6 +64,26 @@ export function AppRouter() {
           <SessionGate>
             <AppShell>
               <PlaygroundPage />
+            </AppShell>
+          </SessionGate>
+        }
+      />
+      <Route
+        path="/api-keys"
+        element={
+          <SessionGate>
+            <AppShell>
+              <ApiKeysPage />
+            </AppShell>
+          </SessionGate>
+        }
+      />
+      <Route
+        path="/mcp"
+        element={
+          <SessionGate>
+            <AppShell>
+              <McpConnectionsPage />
             </AppShell>
           </SessionGate>
         }

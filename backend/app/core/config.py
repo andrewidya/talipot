@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     invitation_rate_limit_window_seconds: int = 900
     upload_rate_limit_attempts: int = 30
     upload_rate_limit_window_seconds: int = 900
+    api_key_rate_limit_attempts: int = Field(default=120, ge=1, le=10_000)
+    api_key_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
 
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),

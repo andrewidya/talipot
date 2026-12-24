@@ -1,7 +1,7 @@
 # Testing Strategy
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-24
 Related: `docs/architecture.md`, `docs/rbac-matrix.md`, `docs/security.md`,
 `docs/api-conventions.md`
 
@@ -144,12 +144,16 @@ Performance:
 HTTP transport:
 
 - Missing, invalid, revoked, and expired keys are rejected.
+- Invalid hashes, expired keys, and revoked keys produce sanitized denial audit events
+  when the key identity is safely known.
 - Scope enforcement for read and ingest.
 - ACL enforcement matches REST.
 - Tool list contains only the MVP tools.
 - No administrative tools are exposed.
 - Tool errors include code and request ID.
+- Unknown tool fields return stable validation errors without protected work.
 - Tenant cannot be supplied as a tool parameter.
+- Successful tool calls and tool failures are audited without full document content.
 
 stdio transport:
 
@@ -186,6 +190,7 @@ Component tests:
 - Retrieval playground scores, citations, and filters.
 - API key creation and one-time secret display.
 - MCP connection snippets.
+- API-key secret is not persisted by the client or rendered in generated snippets.
 - Members and role controls.
 - Forms validation and disabled states.
 - Theme parity for light and dark tokens.

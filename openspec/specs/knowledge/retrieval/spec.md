@@ -10,9 +10,9 @@ returning ranked content and citations without bypassing ACL authorization.
 ### Requirement: The search contract supports authorized principals
 
 The system SHALL expose `POST /v1/search` with session and bearer API-key security
-declarations and bounded query, collection, top-k, and rerank inputs. Session
-authorization is active in this phase; the read-scoped API-key verifier and key
-lifecycle are activated by the API-key phase without changing this contract.
+declarations and bounded query, collection, top-k, and rerank inputs. Both session
+and effective-read API-key authorization SHALL resolve tenant and ACL context before
+retrieval.
 
 #### Scenario: Valid search request
 - **WHEN** an authenticated principal submits a non-empty query with valid filters
@@ -188,3 +188,39 @@ Search responses and errors SHALL include `Cache-Control: no-store`.
 #### Scenario: Search response is not cacheable
 - **WHEN** a search response or search error is returned
 - **THEN** the response includes `Cache-Control: no-store`
+
+### Requirement: API-key search preserves SQL tenant and ACL filtering
+
+Search requests authenticated by API keys SHALL apply the key-derived tenant and
+ACL predicates in SQL before vector or keyword ranking, with no post-fetch bypass.
+The request SHALL not accept client-supplied tenant or ACL overrides.
+
+#### Scenario: Key lacks content ACL
+
+- **WHEN** an effective-read key searches for a chunk outside its ACL roles
+- **THEN** the chunk is absent from candidate pools and response results
+
+#### Scenario: Key searches another tenant
+
+- **WHEN** an effective-read key searches with a collection identifier outside its tenant
+- **THEN** the system returns the existing not-found behavior before retrieval work
+
+#### Scenario: Search receives an authorization override
+
+- **WHEN** a key includes a tenant or ACL override in the search request
+- **THEN** the system returns a validation error and performs no retrieval
+
+### Requirement: Search scope and rate limits apply to API keys
+
+API-key search SHALL require the `read` scope and SHALL use the existing bounded
+search limits plus per-key and per-tenant rate-limit identity.
+
+#### Scenario: Ingest-only key searches
+
+- **WHEN** an ingest-scoped key without an explicit read scope submits a search
+- **THEN** the system treats the key's inherited read permission as authorized and applies ACL filtering
+
+#### Scenario: API key exceeds search limit
+
+- **WHEN** a key or its tenant exceeds the search request limit
+- **THEN** the system returns `429` with `Retry-After` before embedding or database work

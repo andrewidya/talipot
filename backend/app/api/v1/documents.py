@@ -17,7 +17,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_auth, require_csrf
+from app.api.deps import (
+    AuthenticatedContext,
+    get_current_auth,
+    require_bearer_or_session,
+    require_csrf,
+)
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.rate_limit import DatabaseRateLimiter
@@ -219,12 +224,12 @@ def upload_endpoint(
     acl_roles: list[str] | None = Form(default=None),
     metadata: str | None = Form(default=None),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    authenticated: AuthenticatedSession = Depends(require_csrf),
+    authenticated: AuthenticatedContext = Depends(require_bearer_or_session),
     db: Session = Depends(get_db),
 ) -> DocumentUploadResponse | JSONResponse:
     limiter_keys = [
         f"tenant:{authenticated.principal.tenant_id}",
-        f"user:{authenticated.user.id}",
+        f"{authenticated.actor_type}:{authenticated.actor_id}",
     ]
     retry_after = _upload_rate_limiter.consume(limiter_keys)
     if retry_after is not None:
@@ -285,8 +290,8 @@ def upload_endpoint(
         record_event(
             db,
             tenant_id=authenticated.tenant.id,
-            actor_type="user",
-            actor_id=str(authenticated.user.id),
+            actor_type=authenticated.actor_type,
+            actor_id=authenticated.actor_id,
             action=action,
             result="ok",
             request_id=getattr(request.state, "request_id", "req_unknown"),
@@ -448,7 +453,7 @@ def _reprocess_endpoint(
 def retry_endpoint(
     document_id: UUID,
     request: Request,
-    authenticated: AuthenticatedSession = Depends(require_csrf),
+    authenticated: AuthenticatedContext = Depends(require_bearer_or_session),
     db: Session = Depends(get_db),
 ) -> RetryDocumentResponse:
     return _reprocess_endpoint(
@@ -529,8 +534,8 @@ def list_chunks_endpoint(
     record_event(
         db,
         tenant_id=authenticated.tenant.id,
-        actor_type="user",
-        actor_id=str(authenticated.user.id),
+        actor_type=authenticated.actor_type,
+        actor_id=authenticated.actor_id,
         action="chunk.access_denied" if access_denied else "chunk.accessed",
         result="denied" if access_denied else "ok",
         request_id=getattr(request.state, "request_id", "req_unknown"),

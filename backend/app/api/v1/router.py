@@ -2,11 +2,13 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     acl_labels,
+    api_keys,
     audit,
     auth,
     collections,
     documents,
     invitations,
+    mcp_info,
     members,
     search,
     workspace,
@@ -26,4 +28,6 @@ router.include_router(audit.router)
 router.include_router(collections.router)
 router.include_router(documents.router)
 router.include_router(search.router)
+router.include_router(api_keys.router)
+router.include_router(mcp_info.router)
 content_router.include_router(documents.upload_router)

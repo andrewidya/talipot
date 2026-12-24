@@ -3,7 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_auth
+from app.api.deps import get_current_session
 from app.db.session import get_db
 from app.schemas.generated.models import AuditEvent as AuditEventSchema
 from app.schemas.generated.models import AuditEventList
@@ -24,7 +24,7 @@ def list_endpoint(
     end: datetime | None = Query(None, alias="to"),
     limit: int = 20,
     cursor: str | None = None,
-    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    authenticated: AuthenticatedSession = Depends(get_current_session),
     db: Session = Depends(get_db),
 ) -> AuditEventList:
     events, next_cursor = list_events(

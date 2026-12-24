@@ -30,6 +30,10 @@ tags:
     description: Tenant-scoped document metadata and uploads.
   - name: search
     description: Tenant- and ACL-scoped retrieval over ready document chunks.
+  - name: api-keys
+    description: Tenant-bound API-key lifecycle management.
+  - name: mcp
+    description: MCP connection information.
 paths:
   /healthz:
     get:
@@ -95,10 +99,10 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '429':
           $ref: '#/components/responses/RateLimited'
-        '422':
-          $ref: '#/components/responses/ValidationError'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /v1/auth/logout:
@@ -254,10 +258,10 @@ paths:
           $ref: '#/components/responses/Gone'
         '409':
           $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /v1/invitations:
@@ -315,10 +319,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /v1/workspace:
@@ -533,6 +537,7 @@ paths:
       summary: List tenant collections
       security:
         - sessionCookie: []
+        - bearerApiKey: []
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -595,6 +600,7 @@ paths:
       summary: Get a collection
       security:
         - sessionCookie: []
+        - bearerApiKey: []
       parameters:
         - $ref: '#/components/parameters/CollectionId'
       responses:
@@ -679,6 +685,7 @@ paths:
       summary: List visible document metadata
       security:
         - sessionCookie: []
+        - bearerApiKey: []
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -701,8 +708,9 @@ paths:
       summary: Upload a document for asynchronous ingestion
       security:
         - sessionCookie: []
+        - bearerApiKey: []
       parameters:
-        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/OptionalCsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
@@ -753,6 +761,7 @@ paths:
       summary: Get visible document metadata
       security:
         - sessionCookie: []
+        - bearerApiKey: []
       parameters:
         - $ref: '#/components/parameters/DocumentId'
       responses:
@@ -806,9 +815,10 @@ paths:
       summary: Reindex a document
       security:
         - sessionCookie: []
+        - bearerApiKey: []
       parameters:
         - $ref: '#/components/parameters/DocumentId'
-        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/OptionalCsrfToken'
       responses:
         '202':
           description: Document ingestion was queued for reindexing.
@@ -836,6 +846,7 @@ paths:
       description: Non-ready documents return an empty list. Chunk ACLs are applied in SQL.
       security:
         - sessionCookie: []
+        - bearerApiKey: []
       parameters:
         - $ref: '#/components/parameters/DocumentId'
         - $ref: '#/components/parameters/Limit'
@@ -865,6 +876,7 @@ paths:
       description: Chunk ACLs are applied in SQL before content is returned.
       security:
         - sessionCookie: []
+        - bearerApiKey: []
       parameters:
         - $ref: '#/components/parameters/DocumentId'
         - $ref: '#/components/parameters/ChunkId'
@@ -890,7 +902,7 @@ paths:
       tags: [search]
       operationId: searchContent
       summary: Search authorized ready document chunks
-      description: Search uses tenant and ACL SQL pre-filtering before ranking. Bearer API-key authorization is activated in Phase 5.
+      description: Search uses tenant and ACL SQL pre-filtering before ranking for session and bearer API-key principals.
       security:
         - sessionCookie: []
         - bearerApiKey: []
@@ -935,6 +947,120 @@ paths:
           $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/api-keys:
+    post:
+      tags: [api-keys]
+      operationId: createApiKey
+      summary: Create a tenant-bound API key
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApiKeyRequest'
+      responses:
+        '201':
+          description: API key created. The secret is returned once.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedApiKey'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    get:
+      tags: [api-keys]
+      operationId: listApiKeys
+      summary: List tenant API keys
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Redacted API-key metadata.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/api-keys/{key_id}:
+    delete:
+      tags: [api-keys]
+      operationId: revokeApiKey
+      summary: Revoke a tenant API key
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: API key revoked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/mcp/info:
+    get:
+      tags: [mcp]
+      operationId: getMcpInfo
+      summary: Get MCP connection guidance
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Non-secret MCP connection information.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpInfo'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     sessionCookie:
@@ -945,7 +1071,7 @@ components:
     bearerApiKey:
       type: http
       scheme: bearer
-      description: Read-scoped API key. Activated in Phase 5.
+      description: Tenant-bound API key with read and ingest scopes.
   headers:
     XRequestId:
       description: Request identifier for tracing and audit correlation.
@@ -966,6 +1092,12 @@ components:
       name: X-CSRF-Token
       in: header
       required: true
+      schema:
+        type: string
+    OptionalCsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
       schema:
         type: string
     IdempotencyKey:
@@ -1945,3 +2077,118 @@ components:
             $ref: '#/components/schemas/AuditEvent'
         next_cursor:
           type: [string, 'null']
+    ApiKeyScope:
+      type: string
+      enum: [read, ingest]
+    ApiKey:
+      type: object
+      required: [id, name, prefix, scopes, acl_roles, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        prefix:
+          type: string
+          minLength: 8
+          maxLength: 12
+          pattern: '^[A-Za-z0-9]+$'
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 2
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ApiKeyScope'
+        acl_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+        last_used_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CreateApiKeyRequest:
+      type: object
+      required: [name, scopes, acl_roles]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 2
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ApiKeyScope'
+        acl_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+    CreatedApiKey:
+      allOf:
+        - $ref: '#/components/schemas/ApiKey'
+        - type: object
+          required: [secret]
+          additionalProperties: false
+          properties:
+            secret:
+              type: string
+              minLength: 52
+              maxLength: 64
+              pattern: '^rbk_[A-Za-z0-9]{8,12}_[A-Za-z0-9_-]+$'
+    ApiKeyList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ApiKey'
+        next_cursor:
+          type: [string, 'null']
+    McpInfo:
+      type: object
+      required: [endpoint, stdio_command, url_env, api_key_env]
+      additionalProperties: false
+      properties:
+        endpoint:
+          type: string
+          format: uri-reference
+        stdio_command:
+          type: string
+          maxLength: 256
+        url_env:
+          type: string
+          const: RAG_BRAIN_URL
+        api_key_env:
+          type: string
+          const: RAG_BRAIN_API_KEY

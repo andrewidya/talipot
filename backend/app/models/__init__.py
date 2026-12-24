@@ -1,4 +1,5 @@
 from app.models.acl_label import AclLabel
+from app.models.api_key import ApiKey
 from app.models.audit_event import AuditEvent
 from app.models.chunk import Chunk
 from app.models.collection import Collection
@@ -14,6 +15,7 @@ from app.models.user import User
 
 __all__ = [
     "AclLabel",
+    "ApiKey",
     "AuditEvent",
     "Chunk",
     "Collection",

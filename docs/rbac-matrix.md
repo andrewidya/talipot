@@ -1,7 +1,7 @@
 # RBAC Matrix
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-24
 Applies to: Admin UI, HTTP API, MCP tools, background workers.
 
 ## 1. Purpose
@@ -158,7 +158,7 @@ a human session.
 | Scope | Allows | Denies |
 |---|---|---|
 | `read` | `search_knowledge`, list/read documents, `get_document`, list/read collections, read chunks | Ingestion, deletion, member/key/settings management |
-| `ingest` | Everything in `read`, plus `ingest_text`, create/update/reindex documents | Deletion, member/key/settings management |
+| `ingest` | Everything in `read`, plus `ingest_text`, create and reindex documents | Deletion, PATCH, ACL mutation, member/key/settings management |
 
 Key record fields:
 
@@ -258,7 +258,6 @@ Never log secrets, raw API keys, invite tokens, or full document content.
 ## 12. Open Questions
 
 - Should owners/admins ever get audited break-glass chunk access?
-- Default API key expiry: never or 90 days?
 - Maximum ACL labels per principal.
 - Semantics for renaming or deleting an ACL label.
 - Whether `viewer` may export search results.

@@ -155,7 +155,10 @@ def test_content_contract_declares_mutation_security_and_upload_failures() -> No
 
     assert collection_create["security"] == [{"sessionCookie": []}]
     assert collection_update["security"] == [{"sessionCookie": []}]
-    assert document_upload["security"] == [{"sessionCookie": []}]
+    assert document_upload["security"] == [
+        {"sessionCookie": []},
+        {"bearerApiKey": []},
+    ]
     assert any(
         parameter["$ref"].endswith("CsrfToken")
         for parameter in collection_create["parameters"]
@@ -183,9 +186,25 @@ def test_phase_three_contract_declares_ingestion_operations() -> None:
     for (path, method), operation_id in expected_operations.items():
         operation = paths[path][method]
         assert operation["operationId"] == operation_id
-        assert operation["security"] == [{"sessionCookie": []}]
+        if path.endswith("/retry"):
+            assert operation["security"] == [{"sessionCookie": []}]
+        else:
+            assert operation["security"] == [
+                {"sessionCookie": []},
+                {"bearerApiKey": []},
+            ]
         assert "500" in operation["responses"]
 
+    retry_operation = paths["/v1/documents/{document_id}/retry"]["post"]
+    assert {parameter["$ref"] for parameter in retry_operation["parameters"]} >= {
+        "#/components/parameters/DocumentId",
+        "#/components/parameters/CsrfToken",
+    }
+    reindex_operation = paths["/v1/documents/{document_id}/reindex"]["post"]
+    assert {parameter["$ref"] for parameter in reindex_operation["parameters"]} >= {
+        "#/components/parameters/DocumentId",
+        "#/components/parameters/OptionalCsrfToken",
+    }
     for path in (
         "/v1/documents/{document_id}/retry",
         "/v1/documents/{document_id}/reindex",
@@ -194,10 +213,6 @@ def test_phase_three_contract_declares_ingestion_operations() -> None:
         assert "202" in operation["responses"]
         assert "409" in operation["responses"]
         assert "422" in operation["responses"]
-        assert {parameter["$ref"] for parameter in operation["parameters"]} >= {
-            "#/components/parameters/DocumentId",
-            "#/components/parameters/CsrfToken",
-        }
 
 
 def test_phase_three_contract_defines_bounded_processing_and_chunk_schemas() -> None:

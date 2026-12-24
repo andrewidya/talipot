@@ -1,7 +1,9 @@
 import {
   Database,
   FileText,
+  KeyRound,
   LayoutDashboard,
+  Network,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -23,6 +25,8 @@ const navigation = [
   { to: "/collections", label: "Collections", icon: Database, end: false },
   { to: "/documents", label: "Documents", icon: FileText, end: false },
   { to: "/playground", label: "Retrieval", icon: Search, end: false },
+  { to: "/api-keys", label: "API Keys", icon: KeyRound, end: false },
+  { to: "/mcp", label: "MCP Connections", icon: Network, end: false },
 ]
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {

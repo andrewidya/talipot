@@ -15,6 +15,7 @@ from app.core.rbac import Principal
 from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.ingestion_job import IngestionJob
+from app.services.api_keys import require_api_key_scope
 
 
 @dataclass(frozen=True, slots=True)
@@ -605,7 +606,13 @@ def request_reprocessing(
     """Reset the existing job after applying object-level reprocessing policy."""
     if action not in {"retry", "reindex"}:
         raise ValueError("Unsupported reprocessing action")
-    if principal.role == "viewer":
+    if principal.is_api_key:
+        if action != "reindex":
+            raise AppError(
+                "forbidden", "You do not have permission to reprocess documents.", 403
+            )
+        require_api_key_scope(principal, "ingest")
+    elif principal.role == "viewer":
         raise AppError(
             "forbidden", "You do not have permission to reprocess documents.", 403
         )
@@ -613,7 +620,7 @@ def request_reprocessing(
         Document.id == document_id,
         Document.tenant_id == principal.tenant_id,
     ]
-    if principal.role == "editor":
+    if principal.role == "editor" or principal.is_api_key:
         conditions.append(Document.allowed_roles.overlap(list(principal.acl_roles)))
     row = db.execute(
         select(Document, IngestionJob)

@@ -10,6 +10,7 @@ from app.models.mixins import TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.acl_label import AclLabel
+    from app.models.api_key import ApiKey
     from app.models.audit_event import AuditEvent
     from app.models.chunk import Chunk
     from app.models.collection import Collection
@@ -38,6 +39,9 @@ class Tenant(TimestampMixin, Base):
         back_populates="tenant", cascade="all, delete-orphan"
     )
     acl_labels: Mapped[list[AclLabel]] = relationship(
+        back_populates="tenant", cascade="all, delete-orphan"
+    )
+    api_keys: Mapped[list[ApiKey]] = relationship(
         back_populates="tenant", cascade="all, delete-orphan"
     )
     audit_events: Mapped[list[AuditEvent]] = relationship(

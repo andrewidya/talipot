@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_auth, require_csrf
+from app.api.deps import get_current_session, require_csrf
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.schemas.generated.models import (
@@ -38,7 +38,7 @@ def _member_schema(membership) -> Member:
 def list_endpoint(
     limit: int = 20,
     cursor: str | None = None,
-    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    authenticated: AuthenticatedSession = Depends(get_current_session),
     db: Session = Depends(get_db),
 ) -> MemberList:
     memberships, next_cursor = list_members(

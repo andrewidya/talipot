@@ -15,6 +15,7 @@ from app.models.acl_label import AclLabel
 from app.models.collection import Collection
 from app.models.document import Document
 from app.models.ingestion_job import IngestionJob
+from app.services.api_keys import require_api_key_scope, require_effective_read
 from app.services.storage import (
     DocumentStorage,
     StoredObject,
@@ -187,7 +188,10 @@ def upload_document(
     prepared: PreparedUpload,
     storage: DocumentStorage,
 ) -> UploadResult:
-    require_role(principal, "owner", "admin", "editor")
+    if principal.is_api_key:
+        require_api_key_scope(principal, "ingest")
+    else:
+        require_role(principal, "owner", "admin", "editor")
     collection = db.scalar(
         select(Collection).where(
             Collection.id == prepared.collection_id,
@@ -271,6 +275,7 @@ def list_documents(
     limit: int = 20,
     cursor: str | None = None,
 ) -> tuple[list[Document], str | None]:
+    require_effective_read(principal)
     page_size = min(max(limit, 1), 100)
     query = select(Document).where(*_document_query(principal=principal))
     if cursor:
@@ -297,6 +302,7 @@ def list_documents(
 
 
 def get_document(db: Session, *, principal: Principal, document_id: UUID) -> Document:
+    require_effective_read(principal)
     document = db.scalar(
         select(Document).where(
             Document.id == document_id,

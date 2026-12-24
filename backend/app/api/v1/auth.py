@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_auth, require_csrf
+from app.api.deps import get_current_session, require_csrf
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.rate_limit import LoginRateLimiter
@@ -146,7 +146,7 @@ def logout_endpoint(
 
 @router.get("/session", response_model=SessionContext)
 def session_endpoint(
-    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    authenticated: AuthenticatedSession = Depends(get_current_session),
 ) -> SessionContext:
     return SessionContext(
         user=_user_summary(authenticated),
@@ -158,7 +158,7 @@ def session_endpoint(
 
 @router.get("/csrf", response_model=CsrfResponse)
 def csrf_endpoint(
-    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    authenticated: AuthenticatedSession = Depends(get_current_session),
     db: Session = Depends(get_db),
 ) -> CsrfResponse:
     token = refresh_csrf(db, authenticated)

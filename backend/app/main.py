@@ -21,6 +21,7 @@ from app.core.ml_models import (
 from app.core.rate_limit import DatabaseRateLimiter
 from app.core.request_id import REQUEST_ID_HEADER, resolve_request_id
 from app.db.session import SessionLocal
+from app.mcp.server import create_mcp_runtime, mcp, mcp_http_app
 from app.services.audit import record_event
 
 
@@ -37,7 +38,16 @@ async def lifespan(application: FastAPI):
             raise
         application.state.embedding_runtime = None
     application.state.reranker_runtime = load_reranker_runtime()
-    yield
+    runtime_mcp = mcp
+    if getattr(application.state, "mcp_runtime_started", False):
+        runtime_mcp, runtime_http_app = create_mcp_runtime()
+        for route in application.routes:
+            if getattr(route, "path", None) in {"", "/mcp"}:
+                route.app = runtime_http_app
+                break
+    application.state.mcp_runtime_started = True
+    async with runtime_mcp.session_manager.run():
+        yield
 
 
 settings = get_settings()
@@ -55,11 +65,21 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-ID", "Idempotency-Key"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-CSRF-Token",
+        "X-Request-ID",
+        "Idempotency-Key",
+        "Mcp-Method",
+        "Mcp-Protocol-Version",
+        "Mcp-Session-Id",
+    ],
 )
 app.include_router(health_router)
 app.include_router(api_router, prefix="/v1")
 app.include_router(content_router, prefix="/v1")
+app.mount("", mcp_http_app)
 
 
 def log_audit_failure(request_id: str) -> None:
@@ -97,6 +117,9 @@ async def add_request_id(request: Request, call_next):
             "/v1/collections",
             "/v1/documents",
             "/v1/search",
+            "/v1/api-keys",
+            "/v1/mcp",
+            "/mcp",
         )
     ):
         response.headers["Cache-Control"] = "no-store"
@@ -156,8 +179,8 @@ def _record_content_denial(request: Request, code: str) -> None:
         record_event(
             db,
             tenant_id=authenticated.tenant.id,
-            actor_type="user",
-            actor_id=str(authenticated.user.id),
+            actor_type=authenticated.actor_type,
+            actor_id=authenticated.actor_id,
             action="authorization.denied",
             result="denied",
             request_id=getattr(request.state, "request_id", "req_unknown"),

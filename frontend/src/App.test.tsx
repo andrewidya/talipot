@@ -6,6 +6,7 @@ import { useLogin } from "@/api/generated"
 import App from "./App"
 
 vi.mock("@/api/generated", () => ({
+  ApiKeyScope: { read: "read", ingest: "ingest" },
   useLogin: vi.fn(),
 }))
 

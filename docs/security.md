@@ -1,7 +1,7 @@
 # Security
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-24
 Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/architecture.md`,
 `docs/api-conventions.md`, `docs/testing-strategy.md`
 
@@ -110,7 +110,7 @@ API keys:
 - Secret shown once; never retrievable again.
 - Tenant-bound, scoped (`read`, `ingest`), ACL-bound, optionally expiring.
 - Revocation takes effect immediately.
-- Constant-time verification and per-key rate limiting.
+- Argon2id verification, last-used tracking, and per-key/per-tenant rate limiting.
 
 Invitations:
 
@@ -197,6 +197,8 @@ Deletion and retention:
 - `ingest_text` may only assign ACL labels held by the key.
 - No administrative tools in MVP.
 - Tool calls are audited with tool name, key ID, result count, and latency.
+- Tool success, authorization denial, validation failure, and dependency failure use
+  stable machine codes and request IDs without protected content.
 - stdio wrapper reads the API key from the environment, never from argv.
 - stdio wrapper never connects to the database.
 - MCP errors do not expose stack traces, SQL, or secrets.
@@ -222,7 +224,7 @@ Deletion and retention:
 - Upload size and parser limits.
 - Worker concurrency and model memory caps.
 - `429` responses include `Retry-After`.
-- Rate limiting is approximate in MVP because no shared store is used.
+- The MVP limiter is database-backed; a distributed limiter remains a scaling concern.
 
 ## 15. Logging, Audit, and Monitoring
 

@@ -35,6 +35,7 @@ def test_phase_one_tables_and_constraints_are_declared() -> None:
         "chunks",
         "idempotency_keys",
         "rate_limit_buckets",
+        "api_keys",
     }
 
     membership_constraints = {

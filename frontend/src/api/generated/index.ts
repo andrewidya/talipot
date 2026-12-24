@@ -692,6 +692,94 @@ export interface AuditEventList {
   next_cursor: string | null;
 }
 
+export type ApiKeyScope = typeof ApiKeyScope[keyof typeof ApiKeyScope];
+
+
+export const ApiKeyScope = {
+  read: 'read',
+  ingest: 'ingest',
+} as const;
+
+export interface ApiKey {
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /**
+     * @minLength 8
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]+$
+     */
+  prefix: string;
+  /**
+     * @minItems 1
+     * @maxItems 2
+     */
+  scopes: ApiKeyScope[];
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.minLength 1
+     * @items.maxLength 64
+     */
+  acl_roles: string[];
+  /** @nullable */
+  expires_at?: string | null;
+  /** @nullable */
+  revoked_at?: string | null;
+  /** @nullable */
+  last_used_at?: string | null;
+  created_at: string;
+}
+
+export interface CreateApiKeyRequest {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /**
+     * @minItems 1
+     * @maxItems 2
+     */
+  scopes: ApiKeyScope[];
+  /**
+     * @minItems 1
+     * @maxItems 64
+     * @items.minLength 1
+     * @items.maxLength 64
+     */
+  acl_roles: string[];
+  /** @nullable */
+  expires_at?: string | null;
+}
+
+export type CreatedApiKey = ApiKey & {
+  /**
+     * @minLength 52
+     * @maxLength 64
+     * @pattern ^rbk_[A-Za-z0-9]{8,12}_[A-Za-z0-9_-]+$
+     */
+  secret: string;
+};
+
+export interface ApiKeyList {
+  /** @maxItems 100 */
+  items: ApiKey[];
+  /** @nullable */
+  next_cursor: string | null;
+}
+
+export interface McpInfo {
+  endpoint: string;
+  /** @maxLength 256 */
+  stdio_command: string;
+  url_env: 'RAG_BRAIN_URL';
+  api_key_env: 'RAG_BRAIN_API_KEY';
+}
+
 /**
  * Missing or invalid credentials.
  */
@@ -748,6 +836,8 @@ export type ServiceUnavailableResponse = ErrorEnvelope;
 export type InternalServerErrorResponse = ErrorEnvelope;
 
 export type CsrfTokenParameter = string;
+
+export type OptionalCsrfTokenParameter = string;
 
 export type IdempotencyKeyParameter = string;
 
@@ -807,6 +897,15 @@ export type ListDocumentsParams = {
 };
 
 export type ListDocumentChunksParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: LimitParameter;
+  cursor?: CursorParameter;
+};
+
+export type ListApiKeysParams = {
   /**
    * @minimum 1
    * @maximum 100
@@ -4763,7 +4862,7 @@ export const getSearchContentUrl = () => {
 }
 
 /**
- * Search uses tenant and ACL SQL pre-filtering before ranking. Bearer API-key authorization is activated in Phase 5.
+ * Search uses tenant and ACL SQL pre-filtering before ranking for session and bearer API-key principals.
  * @summary Search authorized ready document chunks
  */
 export const searchContent = async (searchRequest: SearchRequest, options?: Parameters<typeof customInstance>[1]): Promise<searchContentResponse> => {
@@ -4816,7 +4915,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SearchContentMutationVariables = {data: BodyType<SearchRequest>}
 
     /**
- * Search uses tenant and ACL SQL pre-filtering before ranking. Bearer API-key authorization is activated in Phase 5.
+ * Search uses tenant and ACL SQL pre-filtering before ranking for session and bearer API-key principals.
  * @summary Search authorized ready document chunks
  */
 export const useSearchContent = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse | ServiceUnavailableResponse>,
@@ -4829,3 +4928,488 @@ export const useSearchContent = <TError = ErrorType<UnauthenticatedResponse | Fo
       > => {
       return useMutation(getSearchContentMutationOptions(options), queryClient);
     }
+
+export type createApiKeyResponse201 = {
+  data: CreatedApiKey
+  status: 201
+}
+
+export type createApiKeyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createApiKeyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createApiKeyResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type createApiKeyResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type createApiKeyResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type createApiKeyResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type createApiKeyResponseSuccess = (createApiKeyResponse201) & {
+  headers: Headers;
+};
+export type createApiKeyResponseError = (createApiKeyResponse401 | createApiKeyResponse403 | createApiKeyResponse409 | createApiKeyResponse413 | createApiKeyResponse422 | createApiKeyResponse500) & {
+  headers: Headers;
+};
+
+export type createApiKeyResponse = (createApiKeyResponseSuccess | createApiKeyResponseError)
+
+export const getCreateApiKeyUrl = () => {
+
+
+
+
+  return `/v1/api-keys`
+}
+
+/**
+ * @summary Create a tenant-bound API key
+ */
+export const createApiKey = async (createApiKeyRequest: CreateApiKeyRequest, options?: Parameters<typeof customInstance>[1]): Promise<createApiKeyResponse> => {
+
+  return customInstance<createApiKeyResponse>(getCreateApiKeyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createApiKeyRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateApiKeyMutationKey = () => ['createApiKey'] as const;
+
+export const getCreateApiKeyMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiKey>>, TError,CreateApiKeyMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof createApiKey>>, TError,CreateApiKeyMutationVariables, TContext> => {
+
+const mutationKey = getCreateApiKeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiKey>>, CreateApiKeyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createApiKey(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateApiKeyMutationResult = NonNullable<Awaited<ReturnType<typeof createApiKey>>>
+    export type CreateApiKeyMutationBody = BodyType<CreateApiKeyRequest>
+    export type CreateApiKeyMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>
+    export type CreateApiKeyMutationVariables = {data: BodyType<CreateApiKeyRequest>}
+
+    /** @summary Create a tenant-bound API key */
+export const useCreateApiKey = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiKey>>, TError,CreateApiKeyMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createApiKey>>,
+        TError,
+        CreateApiKeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateApiKeyMutationOptions(options), queryClient);
+    }
+
+export type listApiKeysResponse200 = {
+  data: ApiKeyList
+  status: 200
+}
+
+export type listApiKeysResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listApiKeysResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listApiKeysResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type listApiKeysResponseSuccess = (listApiKeysResponse200) & {
+  headers: Headers;
+};
+export type listApiKeysResponseError = (listApiKeysResponse401 | listApiKeysResponse403 | listApiKeysResponse500) & {
+  headers: Headers;
+};
+
+export type listApiKeysResponse = (listApiKeysResponseSuccess | listApiKeysResponseError)
+
+export const getListApiKeysUrl = (params?: ListApiKeysParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/api-keys?${stringifiedParams}` : `/v1/api-keys`
+}
+
+/**
+ * @summary List tenant API keys
+ */
+export const listApiKeys = async (params?: ListApiKeysParams, options?: Parameters<typeof customInstance>[1]): Promise<listApiKeysResponse> => {
+
+  return customInstance<listApiKeysResponse>(getListApiKeysUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListApiKeysQueryKey = (params?: ListApiKeysParams,) => {
+    const queryKey = [
+    `/v1/api-keys`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listApiKeys>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getListApiKeysQueryOptions = <TData = Awaited<ReturnType<typeof listApiKeys>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(params?: ListApiKeysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListApiKeysQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listApiKeys>>> = ({ signal }) => listApiKeys(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> }
+}
+
+export type ListApiKeysQueryResult = NonNullable<Awaited<ReturnType<typeof listApiKeys>>>
+export type ListApiKeysQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>
+
+
+/** @summary List tenant API keys */
+export function useListApiKeys<TData = Awaited<ReturnType<typeof listApiKeys>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
+ params: undefined |  ListApiKeysParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listApiKeys>>,
+          TError,
+          Awaited<ReturnType<typeof listApiKeys>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> }
+/** @summary List tenant API keys */
+export function useListApiKeys<TData = Awaited<ReturnType<typeof listApiKeys>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
+ params?: ListApiKeysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listApiKeys>>,
+          TError,
+          Awaited<ReturnType<typeof listApiKeys>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> }
+/** @summary List tenant API keys */
+export function useListApiKeys<TData = Awaited<ReturnType<typeof listApiKeys>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
+ params?: ListApiKeysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> }
+/** @summary List tenant API keys */
+export function useListApiKeys<TData = Awaited<ReturnType<typeof listApiKeys>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
+ params?: ListApiKeysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> } {
+
+  const queryOptions = getListApiKeysQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type revokeApiKeyResponse204 = {
+  data: void
+  status: 204
+}
+
+export type revokeApiKeyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type revokeApiKeyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type revokeApiKeyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type revokeApiKeyResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type revokeApiKeyResponseSuccess = (revokeApiKeyResponse204) & {
+  headers: Headers;
+};
+export type revokeApiKeyResponseError = (revokeApiKeyResponse401 | revokeApiKeyResponse403 | revokeApiKeyResponse404 | revokeApiKeyResponse500) & {
+  headers: Headers;
+};
+
+export type revokeApiKeyResponse = (revokeApiKeyResponseSuccess | revokeApiKeyResponseError)
+
+export const getRevokeApiKeyUrl = (keyId: string,) => {
+
+
+
+
+  return `/v1/api-keys/${keyId}`
+}
+
+/**
+ * @summary Revoke a tenant API key
+ */
+export const revokeApiKey = async (keyId: string, options?: Parameters<typeof customInstance>[1]): Promise<revokeApiKeyResponse> => {
+
+  return customInstance<revokeApiKeyResponse>(getRevokeApiKeyUrl(keyId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeApiKeyMutationKey = () => ['revokeApiKey'] as const;
+
+export const getRevokeApiKeyMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeApiKey>>, TError,RevokeApiKeyMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeApiKey>>, TError,RevokeApiKeyMutationVariables, TContext> => {
+
+const mutationKey = getRevokeApiKeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeApiKey>>, RevokeApiKeyMutationVariables> = (props) => {
+          const {keyId} = props ?? {};
+
+          return  revokeApiKey(keyId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeApiKeyMutationResult = NonNullable<Awaited<ReturnType<typeof revokeApiKey>>>
+
+    export type RevokeApiKeyMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>
+    export type RevokeApiKeyMutationVariables = {keyId: string}
+
+    /** @summary Revoke a tenant API key */
+export const useRevokeApiKey = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeApiKey>>, TError,RevokeApiKeyMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeApiKey>>,
+        TError,
+        RevokeApiKeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeApiKeyMutationOptions(options), queryClient);
+    }
+
+export type getMcpInfoResponse200 = {
+  data: McpInfo
+  status: 200
+}
+
+export type getMcpInfoResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getMcpInfoResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getMcpInfoResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type getMcpInfoResponseSuccess = (getMcpInfoResponse200) & {
+  headers: Headers;
+};
+export type getMcpInfoResponseError = (getMcpInfoResponse401 | getMcpInfoResponse403 | getMcpInfoResponse500) & {
+  headers: Headers;
+};
+
+export type getMcpInfoResponse = (getMcpInfoResponseSuccess | getMcpInfoResponseError)
+
+export const getGetMcpInfoUrl = () => {
+
+
+
+
+  return `/v1/mcp/info`
+}
+
+/**
+ * @summary Get MCP connection guidance
+ */
+export const getMcpInfo = async ( options?: Parameters<typeof customInstance>[1]): Promise<getMcpInfoResponse> => {
+
+  return customInstance<getMcpInfoResponse>(getGetMcpInfoUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMcpInfoQueryKey = () => {
+    const queryKey = [
+    `/v1/mcp/info`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getMcpInfo>>, ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getGetMcpInfoQueryOptions = <TData = Awaited<ReturnType<typeof getMcpInfo>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMcpInfo>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMcpInfoQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMcpInfo>>> = ({ signal }) => getMcpInfo({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMcpInfo>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpInfo>>, TError> }
+}
+
+export type GetMcpInfoQueryResult = NonNullable<Awaited<ReturnType<typeof getMcpInfo>>>
+export type GetMcpInfoQueryError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>
+
+
+/** @summary Get MCP connection guidance */
+export function useGetMcpInfo<TData = Awaited<ReturnType<typeof getMcpInfo>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMcpInfo>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMcpInfo>>,
+          TError,
+          Awaited<ReturnType<typeof getMcpInfo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpInfo>>, TError> }
+/** @summary Get MCP connection guidance */
+export function useGetMcpInfo<TData = Awaited<ReturnType<typeof getMcpInfo>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMcpInfo>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMcpInfo>>,
+          TError,
+          Awaited<ReturnType<typeof getMcpInfo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpInfo>>, TError> }
+/** @summary Get MCP connection guidance */
+export function useGetMcpInfo<TData = Awaited<ReturnType<typeof getMcpInfo>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMcpInfo>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpInfo>>, TError> }
+/** @summary Get MCP connection guidance */
+export function useGetMcpInfo<TData = Awaited<ReturnType<typeof getMcpInfo>>, TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | InternalServerErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMcpInfo>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpInfo>>, TError> } {
+
+  const queryOptions = getGetMcpInfoQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpInfo>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}

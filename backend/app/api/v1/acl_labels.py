@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_auth, require_csrf
+from app.api.deps import get_current_session, require_csrf
 from app.db.session import get_db
 from app.schemas.generated.models import AclLabel as AclLabelSchema
 from app.schemas.generated.models import AclLabelList, CreateAclLabelRequest
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/acl-labels", tags=["acl-labels"])
 
 @router.get("", response_model=AclLabelList)
 def list_endpoint(
-    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    authenticated: AuthenticatedSession = Depends(get_current_session),
     db: Session = Depends(get_db),
 ) -> AclLabelList:
     labels = list_labels(db, principal=authenticated.principal)

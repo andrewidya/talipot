@@ -7,9 +7,8 @@ It provides document ingestion, indexing, scoped retrieval, citations, access
 control, and observability. Answer generation and chat orchestration are outside
 the product boundary.
 
-> Status: Pre-MVP. Phases 1 through 4 are complete, covering authentication,
-> content foundation, document ingestion, and retrieval core. API keys and MCP
-> access are the next planned phase.
+> Status: Pre-MVP. Phases 1 through 5 are complete, covering authentication,
+> content foundation, document ingestion, retrieval core, API keys, and MCP access.
 
 ## Current Status
 
@@ -37,14 +36,23 @@ Implemented:
 - Optional pinned cross-encoder reranking with safe RRF fallback
 - `POST /v1/search` with bounded inputs, citations, scores, rate limiting, and no-store responses
 - Retrieval Playground with collection filtering, top-k controls, reranking, citations, and result states
+- Tenant-bound API keys with one-time secret disclosure, `read` and `ingest` scopes,
+  ACL bindings, expiry, revocation, and per-key/per-tenant rate limits
+- Bearer API-key authentication for permitted REST reads and ingestion operations
+- Streamable HTTP MCP at `/mcp` with `search_knowledge`, `get_document`,
+  `list_collections`, and `ingest_text`
+- Environment-configured stdio MCP proxy via `python -m app.mcp.stdio`
+- API Keys and MCP Connections admin pages with generated API hooks and safe snippets
+- API-key lifecycle, authorization-denial, and MCP audit events
 
-Planned for the MVP:
+Next planned for the MVP:
 
-- API keys and MCP access
+- Admin console and observability improvements
+- End-to-end and performance hardening
 
 See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence and
-the archived Phase 4 change at
-`openspec/changes/archive/2026-12-23-phase-4-retrieval-core/`.
+the archived Phase 5 change at
+`openspec/changes/archive/2026-12-24-phase-5-api-keys-mcp/`.
 
 ## Product Scope
 
@@ -78,6 +86,7 @@ The system is designed around the following components:
 - Local filesystem storage in development
 - S3-compatible storage in production
 - OpenAPI as the REST API source of truth
+- Official MCP Python SDK for the streamable HTTP and stdio integration
 
 See [`docs/architecture.md`](docs/architecture.md).
 
@@ -185,6 +194,10 @@ The API is available at:
 - OpenAPI documentation: <http://localhost:8000/docs>
 - Liveness check: <http://localhost:8000/healthz>
 
+MCP clients connect to `http://localhost:8000/mcp` with a bearer API key. API keys
+are created from the authenticated API Keys page or `POST /v1/api-keys`; the full
+secret is returned only once.
+
 ### 6. Start the frontend
 
 In another terminal:
@@ -204,6 +217,14 @@ make test           # Run backend and frontend tests
 make db-up          # Start the development database
 make db-down        # Stop the development database
 make db-logs        # Show database logs
+```
+
+Run the local stdio MCP proxy after creating an API key:
+
+```bash
+cd backend
+RAG_BRAIN_URL=http://localhost:8000 RAG_BRAIN_API_KEY='rbk_...' \
+  uv run python -m app.mcp.stdio
 ```
 
 Generated files must not be edited manually. Update

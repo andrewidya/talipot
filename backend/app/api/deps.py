@@ -5,32 +5,93 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.rate_limit import DatabaseRateLimiter
 from app.core.rbac import Principal
 from app.core.security import hash_secret, secrets_equal
-from app.db.session import get_db
-from app.services.auth import AuthenticatedSession, get_authenticated_session
+from app.db.session import SessionLocal, get_db
+from app.services.auth import (
+    AuthenticatedApiKey,
+    AuthenticatedSession,
+    get_authenticated_api_key,
+    get_authenticated_session,
+)
+
+AuthenticatedContext = AuthenticatedSession | AuthenticatedApiKey
+_api_key_rate_limiter = DatabaseRateLimiter(
+    SessionLocal,
+    attempts=get_settings().api_key_rate_limit_attempts,
+    window_seconds=get_settings().api_key_rate_limit_window_seconds,
+)
 
 
 def get_current_auth(
     request: Request,
     db: Session = Depends(get_db),
-) -> AuthenticatedSession:
-    token = request.cookies.get(get_settings().session_cookie_name)
-    authenticated = get_authenticated_session(db, token)
+) -> AuthenticatedContext:
+    session_token = request.cookies.get(get_settings().session_cookie_name)
+    authorization = request.headers.get("Authorization")
+    if session_token and authorization:
+        raise AppError("unauthenticated", "Authentication is required.", 401)
+    if authorization:
+        authenticated = get_authenticated_api_key(
+            db,
+            authorization,
+            request_id=getattr(request.state, "request_id", "req_unknown"),
+        )
+        retry_after = _api_key_rate_limiter.consume(
+            [
+                f"api-key:{authenticated.principal.api_key_id}",
+                f"tenant:{authenticated.principal.tenant_id}",
+            ]
+        )
+        if retry_after is not None:
+            raise AppError(
+                "rate_limited",
+                "Too many requests. Try again later.",
+                429,
+                details=[{"field": "retry_after", "message": str(retry_after)}],
+            )
+    else:
+        authenticated = get_authenticated_session(db, session_token)
     request.state.authenticated = authenticated
     request.state.db = db
     return authenticated
 
 
 def get_current_principal(
-    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    authenticated: AuthenticatedContext = Depends(get_current_auth),
 ) -> Principal:
     return authenticated.principal
 
 
 def require_csrf(
     request: Request,
-    authenticated: AuthenticatedSession = Depends(get_current_auth),
+    authenticated: AuthenticatedContext = Depends(get_current_auth),
+) -> AuthenticatedSession:
+    if not isinstance(authenticated, AuthenticatedSession):
+        raise AppError("forbidden", "A console session is required.", 403)
+    return _validate_csrf(request, authenticated)
+
+
+def get_current_session(
+    authenticated: AuthenticatedContext = Depends(get_current_auth),
+) -> AuthenticatedSession:
+    if not isinstance(authenticated, AuthenticatedSession):
+        raise AppError("forbidden", "A console session is required.", 403)
+    return authenticated
+
+
+def require_bearer_or_session(
+    request: Request,
+    authenticated: AuthenticatedContext = Depends(get_current_auth),
+) -> AuthenticatedContext:
+    if isinstance(authenticated, AuthenticatedSession):
+        return _validate_csrf(request, authenticated)
+    return authenticated
+
+
+def _validate_csrf(
+    request: Request, authenticated: AuthenticatedSession
 ) -> AuthenticatedSession:
     settings = get_settings()
     origin = request.headers.get("origin")
@@ -42,7 +103,6 @@ def require_csrf(
         )
     if origin not in settings.cors_origin_list:
         raise AppError("forbidden", "A valid request origin is required.", 403)
-
     token = request.headers.get("X-CSRF-Token")
     if not token or not secrets_equal(
         hash_secret(token), authenticated.session.csrf_hash

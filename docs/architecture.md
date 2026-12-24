@@ -1,7 +1,7 @@
 # Architecture
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-24
 Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/api-conventions.md`
 
 ## 1. Context
@@ -107,7 +107,7 @@ Every tenant-owned table carries `tenant_id` and is indexed by it.
 | `documents` | `id`, `tenant_id`, `collection_id`, `title`, `mime_type`, `size_bytes`, `content_hash`, `storage_key`, `status`, `allowed_roles`, `metadata` | Hard delete in MVP |
 | `chunks` | `id`, `tenant_id`, `document_id`, `chunk_index`, `content`, `token_count`, `page_from`, `page_to`, `allowed_roles`, `embedding`, `content_tsv` | `embedding` fixed dimension |
 | `ingestion_jobs` | `id`, `tenant_id`, `document_id`, `status`, `attempts`, `run_after`, `locked_at`, `last_error` | Postgres queue |
-| `api_keys` | `id`, `tenant_id`, `name`, `prefix`, `secret_hash`, `scopes`, `acl_roles`, `expires_at`, `revoked_at` | Secret shown once |
+| `api_keys` | `id`, `tenant_id`, `name`, `prefix`, `secret_hash`, `scopes`, `acl_roles`, `last_used_at`, `expires_at`, `revoked_at` | Secret shown once |
 | `audit_events` | `id`, `tenant_id`, `actor_type`, `actor_id`, `action`, `resource_type`, `resource_id`, `result`, `request_id`, `ip`, `user_agent`, `metadata` | Append-only |
 | `idempotency_keys` | `tenant_id`, `route`, `key`, `request_hash`, `response_status`, `response_body`, `expires_at` | 24-hour TTL |
 
@@ -258,8 +258,8 @@ Authentication:
 
 - Bearer API key on every MCP request.
 - Custom token verifier maps the key to tenant, scopes, and ACL roles.
-- The SDK auth middleware is OAuth-oriented; do not assume it matches our API key
-  model. Add a custom verifier or ASGI middleware and test it.
+- The implementation uses a custom verifier and MCP server override because the SDK
+  auth middleware is OAuth-oriented and does not model tenant-bound API keys.
 - No anonymous MCP access.
 
 Tools:
@@ -277,6 +277,8 @@ Rules:
 - Read tools never accept `tenant_id` or `acl_roles`.
 - `ingest_text` may only assign ACL labels held by the key.
 - Tool errors include `code`, `message`, and `request_id`.
+- Every MCP response is `no-store` and carries the request correlation identifier
+  where the transport supports response headers.
 
 stdio wrapper:
 
@@ -321,7 +323,8 @@ Upload safety:
 Rate limiting:
 
 - Per API key and per tenant.
-- In-process token bucket for MVP; shared store is a later decision.
+- Database-backed fixed-window limiter for the MVP; a shared distributed limiter is
+  a later scaling decision.
 - `429` with `Retry-After`.
 
 Audit:
@@ -397,5 +400,4 @@ Backups and retention:
 - Auth provider and login flow.
 - Postgres queue vs dedicated queue at scale.
 - Keyword language configuration.
-- MCP SDK version pin and auth middleware approach.
-- Whether to add MCP resources after tools.
+- Whether to add MCP resources after the four MVP tools.

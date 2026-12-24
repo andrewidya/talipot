@@ -13,6 +13,7 @@ from app.schemas.generated.models import (
     SearchResponse,
     SearchResult,
 )
+from app.services.api_keys import require_effective_read
 from app.services.auth import AuthenticatedSession
 from app.services.retrieval import (
     RetrievalDependencyError,
@@ -53,8 +54,20 @@ def search_endpoint(
     db: Session = Depends(get_db),
 ) -> SearchResponse:
     principal = authenticated.principal
+    require_effective_read(principal)
+    search_identity = (
+        f"key:{principal.api_key_id}"
+        if principal.is_api_key
+        else f"user:{principal.user_id}"
+    )
     retry_after = _search_rate_limiter.consume(
-        [f"search:{principal.tenant_id}:{principal.user_id}"]
+        [
+            f"search:{principal.tenant_id}:{search_identity}",
+            f"tenant:{principal.tenant_id}",
+            f"search-key:{principal.api_key_id}"
+            if principal.is_api_key
+            else f"search-user:{principal.user_id}",
+        ]
     )
     if retry_after is not None:
         raise AppError(

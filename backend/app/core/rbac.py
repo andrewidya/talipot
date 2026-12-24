@@ -13,10 +13,27 @@ ROLE_RANK: dict[str, int] = {
 
 @dataclass(frozen=True)
 class Principal:
-    user_id: UUID
+    user_id: UUID | None
     tenant_id: UUID
-    role: str
+    role: str | None
     acl_roles: tuple[str, ...]
+    auth_type: str = "session"
+    api_key_id: UUID | None = None
+    scopes: tuple[str, ...] = ()
+
+    @property
+    def is_api_key(self) -> bool:
+        return self.auth_type == "api_key"
+
+    @property
+    def effective_scopes(self) -> frozenset[str]:
+        scopes = set(self.scopes)
+        if "ingest" in scopes:
+            scopes.add("read")
+        return frozenset(scopes)
+
+    def has_scope(self, scope: str) -> bool:
+        return scope in self.effective_scopes
 
 
 def require_role(principal: Principal, *roles: str) -> None:
