@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.config import (
+from talipot.core.config import (
     EMBEDDING_DIMENSION,
     EMBEDDING_MODEL,
     EMBEDDING_PREFIX,
@@ -16,14 +16,14 @@ from app.core.config import (
     RERANKER_REVISION,
     Settings,
 )
-from app.core.ml_models import (
+from talipot.core.ml_models import (
     EmbeddingProfile,
     EmbeddingRuntime,
     RerankerProfile,
     RerankerRuntime,
     RerankerRuntimeError,
 )
-from app.services.retrieval import (
+from talipot.services.retrieval import (
     MAX_QUERY_LENGTH,
     RetrievalDependencyError,
     RetrievalValidationError,

@@ -2,14 +2,14 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from app.core.config import EMBEDDING_DIMENSION
-from app.core.ml_models import EmbeddingProfile, EmbeddingRuntime
-from app.core.rbac import Principal
-from app.models.chunk import Chunk
-from app.models.document import Document
-from app.models.ingestion_job import IngestionJob
-from app.services.embeddings import EmbeddingGenerationError, EmbeddingService
-from app.services.ingestion import (
+from talipot.core.config import EMBEDDING_DIMENSION
+from talipot.core.ml_models import EmbeddingProfile, EmbeddingRuntime
+from talipot.core.rbac import Principal
+from talipot.models.chunk import Chunk
+from talipot.models.document import Document
+from talipot.models.ingestion_job import IngestionJob
+from talipot.services.embeddings import EmbeddingGenerationError, EmbeddingService
+from talipot.services.ingestion import (
     claim_next_job,
     process_claimed_job,
     request_reprocessing,

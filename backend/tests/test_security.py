@@ -1,15 +1,15 @@
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.core.rate_limit import DatabaseRateLimiter, LoginRateLimiter
-from app.core.request_id import resolve_request_id
-from app.core.security import (
+from talipot.core.config import Settings
+from talipot.core.errors import AppError
+from talipot.core.rate_limit import DatabaseRateLimiter, LoginRateLimiter
+from talipot.core.request_id import resolve_request_id
+from talipot.core.security import (
     generate_secret,
     hash_password,
     hash_secret,
     normalize_email,
     verify_password,
 )
-from app.db.session import SessionLocal
+from talipot.db.session import SessionLocal
 
 
 def test_passwords_are_hashed_and_verified() -> None:
@@ -79,7 +79,7 @@ def test_production_always_uses_secure_cookies() -> None:
         app_env="production",
         app_base_url="https://console.example.com",
         api_base_url="https://api.example.com",
-        database_url="postgresql+psycopg://app:secret@db.example.com/rag_brain",
+        database_url="postgresql+psycopg://app:secret@db.example.com/talipot",
         session_secret="a" * 32,
         cookie_secure=False,
         cors_origins="https://console.example.com",

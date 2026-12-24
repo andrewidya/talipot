@@ -11,7 +11,7 @@ from alembic import command
 
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
-    "postgresql+psycopg://rag_brain:rag_brain_dev@localhost:5433/rag_brain_test",
+    "postgresql+psycopg://talipot:talipot_dev@localhost:5433/talipot_test",
 )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 

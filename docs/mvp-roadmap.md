@@ -1,4 +1,4 @@
-# RAG Brain MVP Roadmap
+# Talipot RAG MVP Roadmap
 
 This roadmap is the implementation sequence for the MVP. It turns the product,
 architecture, security, and testing requirements into an executable plan.

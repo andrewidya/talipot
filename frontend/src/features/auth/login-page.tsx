@@ -57,7 +57,7 @@ export function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <Card className="w-full max-w-md border-border/70 shadow-sm">
         <CardHeader className="space-y-2">
-          <p className="text-sm font-semibold tracking-tight text-primary">RAG Brain</p>
+          <p className="text-sm font-semibold tracking-tight text-primary">Talipot RAG</p>
           <CardTitle className="text-2xl tracking-tight">Sign in</CardTitle>
           <CardDescription>Use your workspace account to manage retrieval.</CardDescription>
         </CardHeader>

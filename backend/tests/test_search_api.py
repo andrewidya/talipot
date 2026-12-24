@@ -4,11 +4,11 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_current_auth, get_db
-from app.api.v1 import search as search_api
-from app.core.rbac import Principal
-from app.main import app
-from app.services.retrieval import RetrievalDependencyError, RetrievalResult
+from talipot.api.deps import get_current_auth, get_db
+from talipot.api.v1 import search as search_api
+from talipot.core.rbac import Principal
+from talipot.main import app
+from talipot.services.retrieval import RetrievalDependencyError, RetrievalResult
 
 
 class FakeLimiter:

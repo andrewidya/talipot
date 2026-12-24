@@ -5,15 +5,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.api.deps import get_db
-from app.core.rbac import Principal
-from app.core.security import hash_password
-from app.main import app
-from app.models.audit_event import AuditEvent
-from app.models.membership import Membership
-from app.models.tenant import Tenant
-from app.models.user import User
-from app.services.audit import list_events, record_event
+from talipot.api.deps import get_db
+from talipot.core.rbac import Principal
+from talipot.core.security import hash_password
+from talipot.main import app
+from talipot.models.audit_event import AuditEvent
+from talipot.models.membership import Membership
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
+from talipot.services.audit import list_events, record_event
 
 
 def _seed_members(db_session):
@@ -92,7 +92,7 @@ def test_audit_write_failure_logs_sanitized_context(db_session, monkeypatch) -> 
         raise RuntimeError("database failure with protected details")
 
     warning = Mock()
-    monkeypatch.setattr("app.services.audit.logger.warning", warning)
+    monkeypatch.setattr("talipot.services.audit.logger.warning", warning)
     monkeypatch.setattr(db_session, "flush", fail_flush)
     with pytest.raises(RuntimeError):
         record_event(

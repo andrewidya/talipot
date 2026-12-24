@@ -1,4 +1,4 @@
-# Wireframes — RAG Brain Admin Console
+# Wireframes — Talipot RAG Admin Console
 
 Status: Draft
 Last updated: 2026-12-16
@@ -21,7 +21,7 @@ Content max 90rem with 32px gutters.
 
 ```text
 ┌──────────────────┬─────────────────────────────────────────────────────────┐
-│ RAG Brain        │ Breadcrumb / workspace badge       Theme  Account menu  │
+│ Talipot RAG        │ Breadcrumb / workspace badge       Theme  Account menu  │
 │ [<] collapse     ├─────────────────────────────────────────────────────────┤
 │                  │ Page header                                             │
 │ Dashboard        │ Title                                      [Primary]     │
@@ -70,7 +70,7 @@ Denied pages return a permission state that does not reveal hidden resources.
 
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│                        RAG Brain                         │
+│                        Talipot RAG                         │
 │                                                          │
 │                 ┌──────────────────────┐                 │
 │                 │ Sign in              │                 │
@@ -104,7 +104,7 @@ Denied pages return a permission state that does not reveal hidden resources.
 
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│                        RAG Brain                         │
+│                        Talipot RAG                         │
 │                                                          │
 │            ┌──────────────────────────────┐              │
 │            │ Join Acme Knowledge          │              │
@@ -279,8 +279,8 @@ Scoped credentials for REST and MCP clients.
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ Name          Prefix       Scopes        ACL roles     Last used   ...   │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Agent prod    rbk_ab12...  read          finance       2 min ago   ...   │
-│ Ingest bot    rbk_cd34...  ingest        legal         1 day ago   ...   │
+│ Agent prod    tlpt_ab12...  read          finance       2 min ago   ...   │
+│ Ingest bot    tlpt_cd34...  ingest        legal         1 day ago   ...   │
 └──────────────────────────────────────────────────────────────────────────┘
 
 Create dialog:
@@ -296,7 +296,7 @@ Create dialog:
 Secret reveal (one time):
 ┌──────────────────────────────────────┐
 │ Copy this key now                    │
-│ rbk_ab12_secret...        [Copy]     │
+│ tlpt_ab12_secret...        [Copy]     │
 │ It cannot be shown again.            │
 │ [I have stored it]                   │
 └──────────────────────────────────────┘
@@ -323,7 +323,7 @@ Endpoint
 https://api.example.com/mcp                    [Copy]
 
 Authentication
-Authorization: Bearer ${RAG_BRAIN_API_KEY}     [Copy]
+Authorization: Bearer ${TALIPOT_API_KEY}     [Copy]
 
 Client configuration
 ┌──────────────────────────────────────────────┐
@@ -333,7 +333,7 @@ Client configuration
 
 Setup steps
 1. Create an API key with read scope.
-2. Set RAG_BRAIN_API_KEY in the client environment.
+2. Set TALIPOT_API_KEY in the client environment.
 3. Add the configuration and run a search tool.
 ```
 
@@ -397,7 +397,7 @@ Read-only record of administrative and authorization events.
 │ Time                 Actor          Action              Target    Result  │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ 2026-12-16 10:42:11  ana@...        member.role_changed   budi@...  ok      │
-│ 2026-12-16 10:40:02  api:rbk_ab12   search.denied         doc_123   denied  │
+│ 2026-12-16 10:40:02  api:tlpt_ab12   search.denied         doc_123   denied  │
 └──────────────────────────────────────────────────────────────────────────┘
 
 Detail sheet:

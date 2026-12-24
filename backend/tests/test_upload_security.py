@@ -4,10 +4,10 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import DEFAULT_DATABASE_URL, Settings
-from app.core.errors import AppError
-from app.core.rbac import Principal
-from app.services.documents import prepare_upload
+from talipot.core.config import DEFAULT_DATABASE_URL, Settings
+from talipot.core.errors import AppError
+from talipot.core.rbac import Principal
+from talipot.services.documents import prepare_upload
 
 
 def _principal() -> Principal:
@@ -97,7 +97,7 @@ def test_upload_rejects_malformed_metadata_and_oversized_input(monkeypatch) -> N
         )
 
     settings = Settings()
-    monkeypatch.setattr("app.services.documents.get_settings", lambda: settings)
+    monkeypatch.setattr("talipot.services.documents.get_settings", lambda: settings)
     settings.upload_max_bytes = 3
     with pytest.raises(AppError, match="too large"):
         prepare_upload(

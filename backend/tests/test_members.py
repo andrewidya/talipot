@@ -2,18 +2,18 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.api.deps import get_db
-from app.core.errors import AppError
-from app.core.rbac import Principal
-from app.core.security import hash_password
-from app.main import app
-from app.models.acl_label import AclLabel
-from app.models.audit_event import AuditEvent
-from app.models.membership import Membership
-from app.models.session import SessionRecord
-from app.models.tenant import Tenant
-from app.models.user import User
-from app.services.members import remove_member, update_member
+from talipot.api.deps import get_db
+from talipot.core.errors import AppError
+from talipot.core.rbac import Principal
+from talipot.core.security import hash_password
+from talipot.main import app
+from talipot.models.acl_label import AclLabel
+from talipot.models.audit_event import AuditEvent
+from talipot.models.membership import Membership
+from talipot.models.session import SessionRecord
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
+from talipot.services.members import remove_member, update_member
 
 
 def _seed_members(db_session):
@@ -257,7 +257,7 @@ def test_member_change_rolls_back_when_audit_write_fails(
     _tenant, owner, editor, _viewer = _seed_members(db_session)
     app.dependency_overrides[get_db] = lambda: db_session
     monkeypatch.setattr(
-        "app.api.v1.members.record_event",
+        "talipot.api.v1.members.record_event",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(
             RuntimeError("audit unavailable")
         ),

@@ -20,7 +20,7 @@ function WorkspaceContext({ workspace }: { workspace?: WorkspaceSummary }) {
   return (
     <div className="hidden text-sm text-muted-foreground sm:block">
       Workspace <span className="mx-1 text-border">/</span>{" "}
-      <span className="font-medium text-foreground">{workspace?.name ?? "RAG Brain"}</span>
+      <span className="font-medium text-foreground">{workspace?.name ?? "Talipot RAG"}</span>
       {workspace?.slug && (
         <Badge variant="outline" className="ml-2 font-mono text-[10px]">
           {workspace.slug}

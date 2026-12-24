@@ -2,12 +2,12 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.errors import AppError
-from app.core.rbac import Principal
-from app.models.collection import Collection
-from app.models.tenant import Tenant
-from app.services.api_keys import require_api_key_scope
-from app.services.collections import get_collection, list_collections
+from talipot.core.errors import AppError
+from talipot.core.rbac import Principal
+from talipot.models.collection import Collection
+from talipot.models.tenant import Tenant
+from talipot.services.api_keys import require_api_key_scope
+from talipot.services.collections import get_collection, list_collections
 
 
 def _key_principal(tenant_id):

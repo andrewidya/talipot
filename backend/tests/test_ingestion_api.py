@@ -2,17 +2,17 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_db
-from app.core.security import hash_password
-from app.main import app
-from app.models.audit_event import AuditEvent
-from app.models.chunk import Chunk
-from app.models.collection import Collection
-from app.models.document import Document
-from app.models.ingestion_job import IngestionJob
-from app.models.membership import Membership
-from app.models.tenant import Tenant
-from app.models.user import User
+from talipot.api.deps import get_db
+from talipot.core.security import hash_password
+from talipot.main import app
+from talipot.models.audit_event import AuditEvent
+from talipot.models.chunk import Chunk
+from talipot.models.collection import Collection
+from talipot.models.document import Document
+from talipot.models.ingestion_job import IngestionJob
+from talipot.models.membership import Membership
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
 
 
 def _seed_documents(db_session):

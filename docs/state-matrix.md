@@ -1,4 +1,4 @@
-# State Matrix — RAG Brain Admin Console
+# State Matrix — Talipot RAG Admin Console
 
 Status: Draft
 Last updated: 2026-12-16

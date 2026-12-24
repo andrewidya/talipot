@@ -25,7 +25,7 @@ key SHALL belong to the current tenant for its entire lifetime.
 
 ### Requirement: API key secrets use the approved format and storage policy
 
-Every key SHALL use `rbk_<prefix>_<secret>`, where the prefix is 8 to 12 random
+Every key SHALL use `tlpt_<prefix>_<secret>`, where the prefix is 8 to 12 random
 alphanumeric characters and the secret is 32 random bytes encoded as unpadded
 Base64URL. Only a lookup-safe prefix and an Argon2id hash of the complete token
 SHALL be persisted.
@@ -33,7 +33,7 @@ SHALL be persisted.
 #### Scenario: Key secret is created
 
 - **WHEN** an authorized key creation succeeds
-- **THEN** the returned secret matches the approved format and the database contains no recoverable full secret
+- **THEN** the returned secret matches the `tlpt_` format and the database contains no recoverable full secret
 
 #### Scenario: Key response is reused
 
@@ -44,6 +44,11 @@ SHALL be persisted.
 
 - **WHEN** a valid token contains `_` in its Base64URL secret segment
 - **THEN** the parser treats it as part of the secret and verifies the complete token without truncation
+
+#### Scenario: Legacy key is presented
+
+- **WHEN** a client presents a key using the retired `rbk_` prefix
+- **THEN** the system rejects it as unauthenticated and the client must create a new `tlpt_` key
 
 ### Requirement: API key scopes are bounded
 

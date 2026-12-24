@@ -1,6 +1,6 @@
-# RAG Brain Backend
+# Talipot RAG Backend
 
-FastAPI backend for the multi-tenant RAG Brain API. It owns authentication,
+FastAPI backend for the multi-tenant Talipot RAG API. It owns authentication,
 authorization, collections, document ingestion, retrieval, API keys, MCP, audit
 events, and PostgreSQL-backed worker jobs.
 
@@ -17,13 +17,13 @@ events, and PostgreSQL-backed worker jobs.
 ## Layout
 
 ```text
-app/api/v1/       REST routes
-app/core/         settings, security, rate limits, model runtime
-app/mcp/          Streamable HTTP server and stdio HTTP proxy
-app/models/       SQLAlchemy models
-app/schemas/      Generated Pydantic models
-app/services/     Auth, audit, ingestion, retrieval, storage, and domain logic
-app/workers/      PostgreSQL-backed ingestion worker
+talipot/api/v1/       REST routes
+talipot/core/         settings, security, rate limits, model runtime
+talipot/mcp/          Streamable HTTP server and stdio HTTP proxy
+talipot/models/       SQLAlchemy models
+talipot/schemas/      Generated Pydantic models
+talipot/services/     Auth, audit, ingestion, retrieval, storage, and domain logic
+talipot/workers/      PostgreSQL-backed ingestion worker
 tests/            Unit and integration tests
 ```
 
@@ -35,7 +35,7 @@ From the repository root:
 make setup-backend
 make db-up
 make db-migrate
-make bootstrap-backend ARGS='--name "RAG Brain" --slug rag-brain --email owner@example.com --display-name "Workspace Owner"'
+make bootstrap-backend ARGS='--name "Talipot RAG" --slug talipot --email owner@example.com --display-name "Workspace Owner"'
 make dev-backend
 ```
 
@@ -46,13 +46,13 @@ The API serves on `http://localhost:8000`. OpenAPI documentation is available at
 Provision the pinned embedding artifact before starting the API or worker:
 
 ```bash
-uv run python -m app.core.model_artifacts
+uv run python -m talipot.core.model_artifacts
 ```
 
 Run the ingestion worker in a separate process:
 
 ```bash
-uv run python -m app.workers.main
+uv run python -m talipot.workers.main
 ```
 
 ## API Keys and MCP
@@ -75,14 +75,14 @@ The MCP endpoint requires a bearer API key and exposes exactly four tools:
 - `list_collections` (`read`)
 - `ingest_text` (`ingest`)
 
-The stdio entrypoint is an HTTP proxy. It requires `RAG_BRAIN_URL` and
-`RAG_BRAIN_API_KEY`, never accepts credentials through argv, and never connects
+The stdio entrypoint is an HTTP proxy. It requires `TALIPOT_URL` and
+`TALIPOT_API_KEY`, never accepts credentials through argv, and never connects
 directly to PostgreSQL:
 
 ```bash
-RAG_BRAIN_URL=http://localhost:8000 \
-RAG_BRAIN_API_KEY='rbk_...' \
-  uv run python -m app.mcp.stdio
+TALIPOT_URL=http://localhost:8000 \
+TALIPOT_API_KEY='tlpt_...' \
+  uv run python -m talipot.mcp.stdio
 ```
 
 ## Contract and Migrations

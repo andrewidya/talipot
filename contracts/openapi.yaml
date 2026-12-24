@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: RAG Brain API
+  title: Talipot RAG API
   version: 0.1.0
-  description: Contract-first REST API for the RAG Brain administration console.
+  description: Contract-first REST API for the Talipot RAG administration console.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -1066,7 +1066,7 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: rag_session
+      name: talipot_session
       description: Server-side console session cookie.
     bearerApiKey:
       type: http
@@ -2162,7 +2162,7 @@ components:
               type: string
               minLength: 52
               maxLength: 64
-              pattern: '^rbk_[A-Za-z0-9]{8,12}_[A-Za-z0-9_-]+$'
+              pattern: '^tlpt_[A-Za-z0-9]{8,12}_[A-Za-z0-9_-]+$'
     ApiKeyList:
       type: object
       required: [items, next_cursor]
@@ -2188,7 +2188,7 @@ components:
           maxLength: 256
         url_env:
           type: string
-          const: RAG_BRAIN_URL
+          const: TALIPOT_URL
         api_key_env:
           type: string
-          const: RAG_BRAIN_API_KEY
+          const: TALIPOT_API_KEY

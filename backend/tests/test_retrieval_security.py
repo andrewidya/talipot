@@ -4,15 +4,15 @@ import pytest
 from sqlalchemy import text
 from test_chunks import _principal, _seed_chunks
 
-from app.core.config import (
+from talipot.core.config import (
     EMBEDDING_DIMENSION,
     EMBEDDING_MODEL,
     EMBEDDING_PREFIX,
     EMBEDDING_REVISION,
 )
-from app.core.ml_models import EmbeddingProfile, EmbeddingRuntime
-from app.core.rbac import Principal
-from app.services.retrieval import (
+from talipot.core.ml_models import EmbeddingProfile, EmbeddingRuntime
+from talipot.core.rbac import Principal
+from talipot.services.retrieval import (
     RetrievalNotFoundError,
     _base_candidate_query,
     search,

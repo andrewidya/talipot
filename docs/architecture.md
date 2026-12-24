@@ -6,7 +6,7 @@ Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/api-conventions.md`
 
 ## 1. Context
 
-RAG Brain is a headless, multi-tenant retrieval service. It owns ingestion,
+Talipot RAG is a headless, multi-tenant retrieval service. It owns ingestion,
 indexing, retrieval, authorization, and observability. Clients own answer
 generation.
 
@@ -55,13 +55,13 @@ Trust boundaries:
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| HTTP API | `app/api/v1` | Routing, auth dependencies, validation, serialization |
-| MCP adapter | `app/mcp` | Tool registration, bearer verification, tool error mapping |
-| Core | `app/core` | Settings, database session, security, logging, model lifespan |
-| Models | `app/models` | SQLAlchemy 2.0 `Mapped` models |
-| Schemas | `app/schemas/generated` | Generated Pydantic models; never hand-edited |
-| Services | `app/services` | Parsing, chunking, ingestion, retrieval, authz, audit |
-| Workers | `app/workers` | Postgres-backed job loop |
+| HTTP API | `talipot/api/v1` | Routing, auth dependencies, validation, serialization |
+| MCP adapter | `talipot/mcp` | Tool registration, bearer verification, tool error mapping |
+| Core | `talipot/core` | Settings, database session, security, logging, model lifespan |
+| Models | `talipot/models` | SQLAlchemy 2.0 `Mapped` models |
+| Schemas | `talipot/schemas/generated` | Generated Pydantic models; never hand-edited |
+| Services | `talipot/services` | Parsing, chunking, ingestion, retrieval, authz, audit |
+| Workers | `talipot/workers` | Postgres-backed job loop |
 | Contract | `contracts/openapi.yaml` | Source of truth for REST API |
 
 Rules:
@@ -244,7 +244,7 @@ Latency budget (p95, 10k chunks/tenant):
 Transports:
 
 - Streamable HTTP at `/mcp`.
-- stdio via `python -m app.mcp.stdio`.
+- stdio via `python -m talipot.mcp.stdio`.
 
 HTTP implementation:
 
@@ -282,7 +282,7 @@ Rules:
 
 stdio wrapper:
 
-- Reads `RAG_BRAIN_URL` and `RAG_BRAIN_API_KEY` from the environment.
+- Reads `TALIPOT_URL` and `TALIPOT_API_KEY` from the environment.
 - Proxies to the HTTP API.
 - Never connects to the database directly.
 - This keeps one authorization path.
@@ -297,7 +297,7 @@ Authentication:
 
 Authorization:
 
-- Shared policy helpers in `app/services/authz`.
+- Shared policy helpers in `talipot/services/authz`.
 - RBAC matrix is the source of truth.
 - Tenant and ACL predicates are mandatory in every query builder.
 - Cross-tenant IDs return `404`.

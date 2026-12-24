@@ -15,14 +15,14 @@ describe("ApiKeyCreateDialog", () => {
     vi.mocked(useCreateApiKey).mockReturnValue({
       isPending: false,
       isError: false,
-      data: { data: { secret: "rbk_prefix_secret" } },
+      data: { data: { secret: "tlpt_prefix_secret" } },
       reset: vi.fn(),
     } as never)
 
     render(<ApiKeyCreateDialog labels={["public"]} onCreated={vi.fn()} />)
     fireEvent.click(screen.getByRole("button", { name: "Create API key" }))
 
-    expect(screen.getByDisplayValue("rbk_prefix_secret")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("tlpt_prefix_secret")).toBeInTheDocument()
     expect(localStorage.length).toBe(0)
     expect(sessionStorage.length).toBe(0)
     expect(ApiKeyScope.read).toBe("read")

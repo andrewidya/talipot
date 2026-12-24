@@ -1,23 +1,24 @@
-name: rag-brain
+name: talipot
 
 services:
   db:
     image: pgvector/pgvector:pg16
-    container_name: rag-brain-db
+    container_name: talipot-db
     environment:
-      POSTGRES_DB: rag_brain
-      POSTGRES_USER: rag_brain
-      POSTGRES_PASSWORD: rag_brain_dev
+      POSTGRES_DB: talipot
+      POSTGRES_USER: talipot
+      POSTGRES_PASSWORD: talipot_dev
     ports:
       - "5433:5432"
     volumes:
-      - rag_brain_pgdata:/var/lib/postgresql/data
+      - talipot_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U rag_brain -d rag_brain"]
+      test: ["CMD-SHELL", "pg_isready -U talipot -d talipot"]
       interval: 5s
       timeout: 5s
       retries: 20
     restart: unless-stopped
 
 volumes:
-  rag_brain_pgdata:
+  talipot_pgdata:
+    name: talipot_pgdata

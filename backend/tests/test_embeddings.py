@@ -3,22 +3,22 @@ import json
 
 import pytest
 
-import app.core.ml_models as ml_models
-from app.core.config import (
+import talipot.core.ml_models as ml_models
+from talipot.core.config import (
     EMBEDDING_DIMENSION,
     EMBEDDING_MODEL,
     EMBEDDING_PREFIX,
     EMBEDDING_REVISION,
     Settings,
 )
-from app.core.ml_models import (
+from talipot.core.ml_models import (
     EmbeddingProfile,
     EmbeddingRuntime,
     EmbeddingRuntimeError,
     EmbeddingRuntimeLoader,
     _verify_pinned_artifact,
 )
-from app.services.embeddings import (
+from talipot.services.embeddings import (
     ChunkEmbeddingInput,
     EmbeddingDimensionError,
     EmbeddingGenerationError,

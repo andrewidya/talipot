@@ -50,7 +50,7 @@ function ApiKeyTable({ keys, onRevoke }: { keys: ApiKey[]; onRevoke: (key: ApiKe
           {keys.map((key) => (
             <tr key={key.id}>
               <td className="px-4 py-3 font-medium">{key.name}</td>
-              <td className="px-4 py-3 font-mono text-xs">rbk_{key.prefix}_…</td>
+              <td className="px-4 py-3 font-mono text-xs">tlpt_{key.prefix}_…</td>
               <td className="px-4 py-3">
                 <div className="flex flex-wrap gap-1">
                   {key.scopes.map((scope) => (

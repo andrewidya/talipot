@@ -2,10 +2,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.core.errors import AppError
-from app.models.idempotency_key import IdempotencyKey
-from app.models.tenant import Tenant
-from app.services.idempotency import complete, hash_payload, reserve
+from talipot.core.errors import AppError
+from talipot.models.idempotency_key import IdempotencyKey
+from talipot.models.tenant import Tenant
+from talipot.services.idempotency import complete, hash_payload, reserve
 
 
 def test_payload_hash_is_canonical() -> None:

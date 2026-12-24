@@ -47,7 +47,7 @@ describe("ApiKeysPage", () => {
     render(<ApiKeysPage />)
 
     expect(screen.getByText("No API keys yet")).toBeInTheDocument()
-    expect(screen.queryByText(/rbk_/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/tlpt_/)).not.toBeInTheDocument()
   })
 
   it("renders the forbidden state", () => {

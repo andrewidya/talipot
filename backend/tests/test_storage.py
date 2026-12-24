@@ -3,8 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.errors import AppError
-from app.services.storage import LocalFileStorage, sanitize_filename
+from talipot.core.errors import AppError
+from talipot.services.storage import LocalFileStorage, sanitize_filename
 
 
 def test_filename_sanitization_removes_paths_and_unsafe_characters() -> None:
@@ -48,7 +48,7 @@ def test_storage_failure_is_sanitized(tmp_path, monkeypatch) -> None:
     def fail_link(*_args, **_kwargs):
         raise OSError("protected filesystem details")
 
-    monkeypatch.setattr("app.services.storage.os.link", fail_link)
+    monkeypatch.setattr("talipot.services.storage.os.link", fail_link)
     with pytest.raises(AppError, match="storage is unavailable"):
         storage.put(
             tenant_id=uuid4(),

@@ -3,23 +3,23 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import AppError
-from app.core.rbac import Principal
-from app.core.security import hash_password
-from app.models.acl_label import AclLabel
-from app.models.api_key import ApiKey
-from app.models.audit_event import AuditEvent
-from app.models.membership import Membership
-from app.models.tenant import Tenant
-from app.models.user import User
-from app.services.api_keys import (
+from talipot.core.errors import AppError
+from talipot.core.rbac import Principal
+from talipot.core.security import hash_password
+from talipot.models.acl_label import AclLabel
+from talipot.models.api_key import ApiKey
+from talipot.models.audit_event import AuditEvent
+from talipot.models.membership import Membership
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
+from talipot.services.api_keys import (
     create_key,
     generate_api_key,
     parse_api_key,
     require_effective_read,
     verify_api_key,
 )
-from app.services.auth import get_authenticated_api_key
+from talipot.services.auth import get_authenticated_api_key
 
 
 def _principal(tenant_id, *, scopes=(), acl_roles=("public",)) -> Principal:
@@ -39,11 +39,11 @@ def test_api_key_format_and_separator_safe_parsing() -> None:
     parsed_prefix, parsed_secret = parse_api_key(token)
     assert parsed_prefix == prefix
     assert len(parsed_secret) == 43
-    assert token.startswith(f"rbk_{prefix}_")
+    assert token.startswith(f"tlpt_{prefix}_")
     assert secret_hash.startswith("$argon2id$")
 
     underscore_secret = "_" * 42 + "8"
-    parsed_prefix, parsed_secret = parse_api_key(f"rbk_{prefix}_{underscore_secret}")
+    parsed_prefix, parsed_secret = parse_api_key(f"tlpt_{prefix}_{underscore_secret}")
     assert parsed_prefix == prefix
     assert parsed_secret == underscore_secret
 
@@ -128,7 +128,7 @@ def test_create_key_hashes_complete_secret_and_validates_acl(db_session) -> None
     )
     assert key.scopes == ["ingest"]
     assert key.secret_hash != token
-    assert token.startswith("rbk_")
+    assert token.startswith("tlpt_")
     assert verify_api_key(db_session, token).key.id == key.id
     authenticated = get_authenticated_api_key(db_session, f"Bearer {token}")
     db_session.refresh(key)

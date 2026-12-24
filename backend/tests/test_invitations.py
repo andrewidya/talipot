@@ -3,19 +3,19 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_db
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.core.rate_limit import LoginRateLimiter
-from app.core.rbac import Principal
-from app.core.security import hash_password
-from app.main import app
-from app.models.acl_label import AclLabel
-from app.models.membership import Membership
-from app.models.tenant import Tenant
-from app.models.user import User
-from app.services.auth import get_authenticated_session
-from app.services.invitations import (
+from talipot.api.deps import get_db
+from talipot.core.config import Settings
+from talipot.core.errors import AppError
+from talipot.core.rate_limit import LoginRateLimiter
+from talipot.core.rbac import Principal
+from talipot.core.security import hash_password
+from talipot.main import app
+from talipot.models.acl_label import AclLabel
+from talipot.models.membership import Membership
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
+from talipot.services.auth import get_authenticated_session
+from talipot.services.invitations import (
     accept_invitation,
     create_invitation,
     preview_invitation,

@@ -3,9 +3,9 @@ from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_db
-from app.core.logging import redact_path
-from app.main import app, log_audit_failure
+from talipot.api.deps import get_db
+from talipot.core.logging import redact_path
+from talipot.main import app, log_audit_failure
 
 
 def test_invitation_tokens_are_redacted_from_paths() -> None:
@@ -20,7 +20,7 @@ def test_invitation_tokens_are_redacted_from_paths() -> None:
 
 def test_access_log_contains_no_invitation_token(caplog, db_session) -> None:
     token = "secret-invitation-token"
-    caplog.set_level(logging.INFO, logger="rag_brain.access")
+    caplog.set_level(logging.INFO, logger="talipot.access")
     app.dependency_overrides[get_db] = lambda: db_session
     try:
         with TestClient(app) as client:
@@ -34,7 +34,7 @@ def test_access_log_contains_no_invitation_token(caplog, db_session) -> None:
 
 def test_denial_audit_failure_is_logged_without_exception_details(monkeypatch) -> None:
     mock_logger = Mock()
-    monkeypatch.setattr("app.main.logger", mock_logger)
+    monkeypatch.setattr("talipot.main.logger", mock_logger)
     log_audit_failure("req-test")
 
     mock_logger.warning.assert_called_once_with(

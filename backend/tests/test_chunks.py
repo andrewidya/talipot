@@ -4,13 +4,13 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import AppError
-from app.core.rbac import Principal
-from app.models.chunk import Chunk
-from app.models.collection import Collection
-from app.models.document import Document
-from app.models.tenant import Tenant
-from app.services.chunks import get_chunk, list_chunks
+from talipot.core.errors import AppError
+from talipot.core.rbac import Principal
+from talipot.models.chunk import Chunk
+from talipot.models.collection import Collection
+from talipot.models.document import Document
+from talipot.models.tenant import Tenant
+from talipot.services.chunks import get_chunk, list_chunks
 
 
 def _chunk(document: Document, index: int, content: str) -> Chunk:

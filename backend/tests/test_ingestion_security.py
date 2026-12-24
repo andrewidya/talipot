@@ -2,8 +2,8 @@ from uuid import uuid4
 
 from sqlalchemy.dialects import postgresql
 
-from app.core.rbac import Principal
-from app.services.chunks import _chunk_query
+from talipot.core.rbac import Principal
+from talipot.services.chunks import _chunk_query
 
 
 def test_chunk_query_contains_tenant_and_acl_predicates_before_fetch() -> None:

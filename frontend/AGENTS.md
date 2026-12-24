@@ -1,4 +1,4 @@
-# Frontend Constitution: RAG Brain Admin & Playground
+# Frontend Constitution: Talipot RAG Admin & Playground
 
 Status legend: `[ACTIVE]` is wired and enforced now. `[PENDING]` is a target rule
 that is not wired yet; the first task that needs it must include the setup.

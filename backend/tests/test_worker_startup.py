@@ -3,10 +3,10 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.ml_models import EmbeddingRuntimeError
-from app.services.ingestion import JobLease, ProcessingOutcome
-from app.workers import main as worker_main
-from app.workers.main import IngestionWorker
+from talipot.core.ml_models import EmbeddingRuntimeError
+from talipot.services.ingestion import JobLease, ProcessingOutcome
+from talipot.workers import main as worker_main
+from talipot.workers.main import IngestionWorker
 
 
 class FakeSession:

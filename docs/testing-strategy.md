@@ -298,7 +298,7 @@ Nightly:
 ## 16. Coverage and Quality Gates
 
 - Backend line coverage >= 85%.
-- `app/services/authz`, retrieval, and ingestion >= 90%.
+- `talipot/services/authz`, retrieval, and ingestion >= 90%.
 - Frontend component coverage >= 75%.
 - Coverage is a signal, not a substitute for the RBAC matrix.
 - No merge with failing tests, lint, typecheck, or build.

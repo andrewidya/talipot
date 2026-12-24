@@ -26,9 +26,9 @@ describe("McpConnectionsPage", () => {
       data: {
         data: {
           endpoint: "http://localhost:8000/mcp",
-          stdio_command: "python -m app.mcp.stdio",
-          url_env: "RAG_BRAIN_URL",
-          api_key_env: "RAG_BRAIN_API_KEY",
+          stdio_command: "python -m talipot.mcp.stdio",
+          url_env: "TALIPOT_URL",
+          api_key_env: "TALIPOT_API_KEY",
         },
       },
     } as never)
@@ -37,7 +37,7 @@ describe("McpConnectionsPage", () => {
 
     expect(screen.getByText("MCP Connections")).toBeInTheDocument()
     expect(screen.getByText(/paste-your-api-key/)).toBeInTheDocument()
-    expect(screen.queryByText(/rbk_[A-Za-z0-9]/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/tlpt_[A-Za-z0-9]/)).not.toBeInTheDocument()
   })
 
   it("renders forbidden state", () => {

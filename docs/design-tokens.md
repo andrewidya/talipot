@@ -1,4 +1,4 @@
-# Design Tokens — RAG Brain
+# Design Tokens — Talipot RAG
 
 Status: Draft
 Last updated: 2026-12-16
@@ -6,7 +6,7 @@ Related: `docs/design-system.md`, `docs/product.md`, `docs/security.md`
 
 ## 1. Scope
 
-This document is the normative token specification for the RAG Brain admin
+This document is the normative token specification for the Talipot RAG admin
 console. It defines primitive values, semantic roles, domain roles, layout
 dimensions, Tailwind v4 mappings, and contrast expectations. It is a
 customization layer over shadcn; component primitives come from the shadcn

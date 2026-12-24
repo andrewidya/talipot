@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from app.main import app
+from talipot.main import app
 
 CONTRACT_PATH = Path(__file__).parents[2] / "contracts" / "openapi.yaml"
 

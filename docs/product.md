@@ -1,4 +1,4 @@
-# Product Brief — RAG Brain (working name)
+# Product Brief — Talipot RAG
 
 Status: Draft
 Owner: TBD
@@ -6,7 +6,7 @@ Last updated: 2026-12-16
 
 ## 1. Summary
 
-RAG Brain is a headless, multi-tenant knowledge retrieval service for AI agents
+Talipot RAG is a headless, multi-tenant knowledge retrieval service for AI agents
 and internal applications. It ingests documents, chunks and embeds them, and
 exposes scoped retrieval over HTTP and MCP with citations, relevance scores, and
 role-based access control.
@@ -182,7 +182,6 @@ provable denial and audit trails.
 
 ## 15. Open Questions
 
-- Final product name and brand.
 - Authentication provider: email/password, OAuth, or external IdP.
 - Self-serve creation of additional workspaces vs seeded/admin-created.
 - Multilingual retrieval requirement.

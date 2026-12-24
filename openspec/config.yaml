@@ -3,19 +3,19 @@ schema: spec-driven
 context: |
   Contract-first: every API change starts in contracts/openapi.yaml, then run
   `make generate`. Never hand-edit generated files
-  (backend/app/schemas/generated/models.py, frontend/src/api/generated/index.ts).
+  (backend/talipot/schemas/generated/models.py, frontend/src/api/generated/index.ts).
 
 
   Backend: Strictly follow `backend/AGENTS.md` (timestamped Alembic migrations,
   SQLAlchemy 2.0 `Mapped`, singleton `fastembed` in lifespan, and SQL-level RBAC pre-filtering)
-  Python >=3.14 via uv, with layers under backend/app (api/v1, core, models,
+  Python >=3.14 via uv, with layers under backend/talipot (api/v1, core, models,
   schemas/generated, services, workers). Frontend: follow frontend/AGENTS.md as the
   authoritative frontend constitution (React 19, shadcn/ui base-nova via
   @base-ui/react, Geist, generated TanStack Query hooks from @/api/generated).
 
   Git workflow: master is the primary branch and develop is the integration branch
   for active feature development. Create feature/<slug> branches from develop.
-  Feature work MUST use a dedicated worktree at ../rag_brain-wt/<slug>, relative
+  Feature work MUST use a dedicated worktree at ../talipot-wt/<slug>, relative
   to the primary repository root. Keep all OpenSpec artifacts and implementation
   changes for a feature in the same feature worktree and branch. The integration
   flow is feature/* -> develop -> master.
@@ -96,7 +96,7 @@ rules:
 operations:
   apply:
     guidance:
-      - 'Implement changes only from a dedicated feature worktree at ../rag_brain-wt/<slug>, relative to the primary repository root.'
+      - 'Implement changes only from a dedicated feature worktree at ../talipot-wt/<slug>, relative to the primary repository root.'
       - 'Use a feature/<slug> branch created from develop.'
       - 'Do not implement changes directly on master or develop.'
       - 'Keep OpenSpec artifacts and implementation changes for one feature in the same worktree and branch.'

@@ -6,15 +6,15 @@ from uuid import uuid4
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.services.embeddings import EmbeddingGenerationError
-from app.services.ingestion import (
+from talipot.services.embeddings import EmbeddingGenerationError
+from talipot.services.ingestion import (
     claim_next_job,
     complete_ingestion_job,
     fail_ingestion_job,
     reclaim_stale_jobs,
     renew_job_lease,
 )
-from app.services.parsers import ParserError
+from talipot.services.parsers import ParserError
 
 
 def _seed_job(test_engine):

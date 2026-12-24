@@ -1,9 +1,9 @@
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import AppError
-from app.models.audit_event import AuditEvent
-from app.services.bootstrap import bootstrap_workspace, parse_args
+from talipot.core.errors import AppError
+from talipot.models.audit_event import AuditEvent
+from talipot.services.bootstrap import bootstrap_workspace, parse_args
 
 
 def test_bootstrap_creates_owner_labels_and_audit(db_session) -> None:

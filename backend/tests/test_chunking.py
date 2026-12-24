@@ -1,4 +1,4 @@
-from app.services.chunking import (
+from talipot.services.chunking import (
     Block,
     ChunkingLimitError,
     approximate_token_count,

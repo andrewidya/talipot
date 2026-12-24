@@ -3,8 +3,8 @@ from io import BytesIO
 import pytest
 from docx import Document as DocxDocument
 
-from app.core.errors import AppError
-from app.services.parsers import (
+from talipot.core.errors import AppError
+from talipot.services.parsers import (
     Block,
     ParserLimits,
     parse_document,

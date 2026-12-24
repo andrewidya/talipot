@@ -1,9 +1,9 @@
 # AGENTS.md
 
-RAG app: FastAPI/pgvector backend + React/Vite frontend, contract-first via OpenAPI.
+Talipot RAG app: FastAPI/pgvector backend + React/Vite frontend, contract-first via OpenAPI.
 
 ## Layout
-- `backend/` — FastAPI. Intended layers under `backend/app/`: `api/v1`, `core`, `models`,
+- `backend/` — FastAPI. Intended layers under `backend/talipot/`: `api/v1`, `core`, `models`,
   `schemas/generated`, `services`, `workers` (currently empty scaffold; only `main.py` exists).
 - `frontend/` — React 19 + Vite 8 + Tailwind 4 + shadcn/ui (`base-nova`, uses `@base-ui/react`, not Radix).
 - `contracts/openapi.yaml` — single source of truth for API and generated types (currently empty).
@@ -15,7 +15,7 @@ RAG app: FastAPI/pgvector backend + React/Vite frontend, contract-first via Open
 - Create feature branches from `develop` using the `feature/<slug>` naming pattern.
 - Never implement feature work directly on `master` or `develop`.
 - Every feature branch MUST use a dedicated worktree.
-- Feature worktrees MUST be created at `../rag_brain-wt/<slug>` relative to the primary repository root.
+- Feature worktrees MUST be created at `../talipot-wt/<slug>` relative to the primary repository root.
 - The primary worktree is reserved for inspection, repository administration, and branch/worktree management.
 - One feature branch MUST be checked out in only one worktree.
 - Keep the OpenSpec artifacts and implementation changes for a feature in the same feature worktree and branch.
@@ -25,14 +25,14 @@ RAG app: FastAPI/pgvector backend + React/Vite frontend, contract-first via Open
 ## Codegen (the important command)
 `make generate` runs the full pipeline; rerun after every edit to `contracts/openapi.yaml`:
 1. `npx @redocly/cli lint contracts/openapi.yaml`
-2. datamodel-codegen → `backend/app/schemas/generated/models.py`
+2. datamodel-codegen → `backend/talipot/schemas/generated/models.py`
 3. orval → `frontend/src/api/generated/index.ts`
 
 Never hand-edit those two generated files. Update the OpenAPI spec and regenerate instead.
 
 ## Backend (Python >=3.14, use `uv`)
 - Setup: `cd backend && uv sync`
-- Serve: `cd backend && uv run uvicorn app.main:app --reload` (entrypoint `app/main.py`, currently empty)
+- Serve: `cd backend && uv run uvicorn talipot.main:app --reload` (entrypoint `talipot/main.py`, currently empty)
 - Test: `cd backend && uv run pytest` (tests dir empty, no pytest config yet)
 - Lint/format: `cd backend && uv run ruff check . && uv run ruff format .`
 

@@ -190,7 +190,7 @@ the existing request ID correlation header where the transport supports headers.
 
 ### Requirement: The stdio wrapper proxies to HTTP only
 
-The stdio entrypoint SHALL read `RAG_BRAIN_URL` and `RAG_BRAIN_API_KEY` from the
+The stdio entrypoint SHALL read `TALIPOT_URL` and `TALIPOT_API_KEY` from the
 environment, proxy MCP calls to `/mcp`, and never connect directly to PostgreSQL,
 storage, or application internals.
 
@@ -203,6 +203,11 @@ storage, or application internals.
 
 - **WHEN** a client supplies the API key through process arguments instead of the environment
 - **THEN** the wrapper does not accept or log the argument as a credential
+
+#### Scenario: Legacy environment variables are supplied
+
+- **WHEN** a client supplies only `RAG_BRAIN_URL` or `RAG_BRAIN_API_KEY`
+- **THEN** the wrapper fails with a missing Talipot configuration error and does not start
 
 ### Requirement: MCP calls are audited and rate-limited
 

@@ -11,7 +11,7 @@ generate:
 	cd backend && uv run datamodel-codegen \
 		--input ../contracts/openapi.yaml \
 		--input-file-type openapi \
-		--output app/schemas/generated/models.py \
+		--output talipot/schemas/generated/models.py \
 		--output-model-type pydantic_v2.BaseModel
 	cd frontend && npx orval --config orval.config.ts
 
@@ -28,7 +28,7 @@ db-logs:
 	docker compose logs -f db
 
 db-psql:
-	docker compose exec db psql -U rag_brain -d rag_brain
+	docker compose exec db psql -U talipot -d talipot
 
 db-migrate:
 	cd backend && uv run alembic upgrade head
@@ -41,7 +41,7 @@ db-migrate-down:
 
 bootstrap-backend:
 	cd backend && uv run alembic upgrade head
-	cd backend && uv run python -m app.services.bootstrap $(ARGS)
+	cd backend && uv run python -m talipot.services.bootstrap $(ARGS)
 
 setup: setup-backend setup-frontend
 
@@ -71,13 +71,13 @@ lint-all:
 	cd backend && uv run pre-commit run --all-files
 
 dev-backend:
-	cd backend && uv run uvicorn app.main:app --reload
+	cd backend && uv run uvicorn talipot.main:app --reload
 
 dev-frontend:
 	cd frontend && npm run dev
 
 dev-worker:
-	cd backend && uv run python -m app.workers.main
+	cd backend && uv run python -m talipot.workers.main
 
 test-backend:
 	cd backend && uv run pytest

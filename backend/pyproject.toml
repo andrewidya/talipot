@@ -1,7 +1,7 @@
 [project]
-name = "backend"
+name = "talipot-backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "Talipot RAG API and retrieval engine"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
@@ -36,7 +36,7 @@ dev = [
 target-version = "py314"
 line-length = 88
 extend-exclude = [
-    "app/schemas/generated",
+    "talipot/schemas/generated",
     "alembic/versions",
 ]
 
@@ -58,7 +58,7 @@ extend-ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app"]
+known-first-party = ["talipot"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

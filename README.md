@@ -1,6 +1,6 @@
-# RAG Brain
+# Talipot RAG
 
-RAG Brain is a headless, multi-tenant knowledge retrieval service for AI agents
+Talipot RAG is a headless, multi-tenant knowledge retrieval service for AI agents
 and internal applications.
 
 It provides document ingestion, indexing, scoped retrieval, citations, access
@@ -41,7 +41,7 @@ Implemented:
 - Bearer API-key authentication for permitted REST reads and ingestion operations
 - Streamable HTTP MCP at `/mcp` with `search_knowledge`, `get_document`,
   `list_collections`, and `ingest_text`
-- Environment-configured stdio MCP proxy via `python -m app.mcp.stdio`
+- Environment-configured stdio MCP proxy via `python -m talipot.mcp.stdio`
 - API Keys and MCP Connections admin pages with generated API hooks and safe snippets
 - API-key lifecycle, authorization-denial, and MCP audit events
 
@@ -56,7 +56,7 @@ the archived Phase 5 change at
 
 ## Product Scope
 
-RAG Brain is:
+Talipot RAG is:
 
 - A headless retrieval layer
 - Multi-tenant by design
@@ -64,7 +64,7 @@ RAG Brain is:
 - Contract-first through OpenAPI
 - Focused on citations, scores, authorization, and observability
 
-RAG Brain is not:
+Talipot RAG is not:
 
 - A chatbot
 - An answer-generation service
@@ -161,7 +161,7 @@ behavior before committing a migration.
 ### 4. Bootstrap the initial workspace
 
 ```bash
-make bootstrap-backend ARGS='--name "RAG Brain" --slug rag-brain --email owner@example.com --display-name "Workspace Owner"'
+make bootstrap-backend ARGS='--name "Talipot RAG" --slug talipot --email owner@example.com --display-name "Workspace Owner"'
 ```
 
 The command prompts for the owner password and creates the first tenant, owner,
@@ -174,7 +174,7 @@ Provision the pinned embedding artifact once before starting the API or worker:
 
 ```bash
 cd backend
-uv run python -m app.core.model_artifacts
+uv run python -m talipot.core.model_artifacts
 cd ..
 ```
 
@@ -223,8 +223,8 @@ Run the local stdio MCP proxy after creating an API key:
 
 ```bash
 cd backend
-RAG_BRAIN_URL=http://localhost:8000 RAG_BRAIN_API_KEY='rbk_...' \
-  uv run python -m app.mcp.stdio
+TALIPOT_URL=http://localhost:8000 TALIPOT_API_KEY='tlpt_...' \
+  uv run python -m talipot.mcp.stdio
 ```
 
 Generated files must not be edited manually. Update

@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.mcp import server as mcp_server
-from app.mcp.server import mcp
+from talipot.main import app
+from talipot.mcp import server as mcp_server
+from talipot.mcp.server import mcp
 
 
 def test_mcp_requires_bearer_auth_and_no_store() -> None:

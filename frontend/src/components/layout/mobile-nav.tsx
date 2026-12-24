@@ -24,7 +24,7 @@ export function MobileNav() {
       />
       <SheetContent side="left" className="w-72 bg-sidebar p-0">
         <SheetHeader className="border-b border-sidebar-border px-5 py-4 text-left">
-          <SheetTitle className="text-sidebar-foreground">RAG Brain</SheetTitle>
+          <SheetTitle className="text-sidebar-foreground">Talipot RAG</SheetTitle>
         </SheetHeader>
         <nav className="space-y-1 p-4" aria-label="Mobile navigation">
           <SheetClose

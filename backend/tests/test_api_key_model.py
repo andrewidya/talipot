@@ -1,6 +1,6 @@
 from sqlalchemy import CheckConstraint, UniqueConstraint
 
-from app.models.api_key import ApiKey
+from talipot.models.api_key import ApiKey
 
 
 def test_api_key_model_has_security_constraints_and_indexes() -> None:

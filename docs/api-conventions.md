@@ -40,7 +40,7 @@ Rules:
 - Read endpoints never accept `acl_roles`.
 - Cookie-authenticated mutations require `X-CSRF-Token`.
 - The MVP provisions one workspace per deployment and has no tenant-switching endpoint.
-- API key format: `rbk_<prefix>_<secret>`; only the prefix and Argon2id hash are
+- API key format: `tlpt_<prefix>_<secret>`; only the prefix and Argon2id hash are
   persisted. The full secret is returned only by successful creation.
 
 ## 4. Resource and Field Conventions

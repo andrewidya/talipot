@@ -1,4 +1,4 @@
-# Design System — RAG Brain
+# Design System — Talipot RAG
 
 Status: Draft
 Last updated: 2026-12-16
@@ -8,7 +8,7 @@ Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/architecture.md`,
 
 ## 1. Purpose
 
-The design system defines how the RAG Brain admin console looks, behaves, and
+The design system defines how the Talipot RAG admin console looks, behaves, and
 communicates. It is the contract between product intent, frontend components, and
 the token layer in `docs/design-tokens.md`.
 
@@ -280,7 +280,7 @@ variants. Do not hand-author a parallel primitive.
   again. Copy feedback is explicit.
 - Scopes are checkboxes with plain-language descriptions. `read` and `ingest`
   only; no admin scope in the MVP.
-- MCP snippets use `${RAG_BRAIN_API_KEY}` placeholders. The stdio example reads
+- MCP snippets use `${TALIPOT_API_KEY}` placeholders. The stdio example reads
   the key from the environment, never from argv.
 - The MCP page is documentation plus copy actions, not a live secret manager.
 
@@ -400,7 +400,7 @@ The design surface is available at `/_design` in development only.
 - Do not use "Oops", "magic", "just", "simply", or exclamation marks.
 - Empty states are specific: "No documents yet. Upload a PDF, DOCX, Markdown,
   HTML, or text file to start."
-- Confirmations name the object and consequence: "Revoke key `rbk_...`? Agents
+- Confirmations name the object and consequence: "Revoke key `tlpt_...`? Agents
   using it will lose access immediately."
 - Technical values use monospace: IDs, key prefixes, scores, latency, chunk
   indexes, HTTP status codes.

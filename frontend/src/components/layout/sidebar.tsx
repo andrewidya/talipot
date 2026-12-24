@@ -39,7 +39,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
     >
       <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-3">
         {!collapsed && (
-          <span className="font-semibold tracking-tight text-sidebar-foreground">RAG Brain</span>
+          <span className="font-semibold tracking-tight text-sidebar-foreground">Talipot RAG</span>
         )}
         <Button
           variant="ghost"

@@ -1,13 +1,13 @@
 from sqlalchemy import select
 
-from app.core.security import hash_password
-from app.db.session import get_db
-from app.main import app
-from app.models.acl_label import AclLabel
-from app.models.idempotency_key import IdempotencyKey
-from app.models.membership import Membership
-from app.models.tenant import Tenant
-from app.models.user import User
+from talipot.core.security import hash_password
+from talipot.db.session import get_db
+from talipot.main import app
+from talipot.models.acl_label import AclLabel
+from talipot.models.idempotency_key import IdempotencyKey
+from talipot.models.membership import Membership
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
 
 
 def _seed_owner(db_session):

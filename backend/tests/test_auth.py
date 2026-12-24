@@ -3,16 +3,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_db
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.core.rate_limit import LoginRateLimiter
-from app.core.security import hash_password
-from app.main import app
-from app.models.membership import Membership
-from app.models.tenant import Tenant
-from app.models.user import User
-from app.services.auth import get_authenticated_session, login, logout
+from talipot.api.deps import get_db
+from talipot.core.config import Settings
+from talipot.core.errors import AppError
+from talipot.core.rate_limit import LoginRateLimiter
+from talipot.core.security import hash_password
+from talipot.main import app
+from talipot.models.membership import Membership
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
+from talipot.services.auth import get_authenticated_session, login, logout
 
 
 def _seed_member(db_session):
@@ -194,7 +194,7 @@ def test_auth_endpoints_set_cookie_and_require_csrf(db_session) -> None:
                 },
             )
             assert login_response.status_code == 200
-            assert "rag_session=" in login_response.headers["set-cookie"]
+            assert "talipot_session=" in login_response.headers["set-cookie"]
 
             session_response = client.get("/v1/auth/session")
             assert session_response.status_code == 200
@@ -237,7 +237,7 @@ def test_login_rejects_oversized_password_before_authentication(db_session) -> N
                 json={"email": "ana@example.com", "password": "x" * 257},
             )
             assert response.status_code == 422
-            assert "rag_session" not in response.headers.get("set-cookie", "")
+            assert "talipot_session" not in response.headers.get("set-cookie", "")
     finally:
         app.dependency_overrides.clear()
 
@@ -253,6 +253,16 @@ def test_login_rejects_oversized_request_body(db_session) -> None:
                 headers={"Content-Type": "application/json"},
             )
             assert response.status_code == 413
-            assert "rag_session" not in response.headers.get("set-cookie", "")
+            assert "talipot_session" not in response.headers.get("set-cookie", "")
     finally:
         app.dependency_overrides.clear()
+
+
+def test_legacy_session_cookie_is_not_authenticated() -> None:
+    with TestClient(app) as client:
+        response = client.get(
+            "/v1/auth/session",
+            headers={"Cookie": "rag_session=legacy-session"},
+        )
+
+    assert response.status_code == 401

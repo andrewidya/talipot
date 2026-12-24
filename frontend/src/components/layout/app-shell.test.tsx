@@ -39,6 +39,7 @@ describe("AppShell", () => {
       </MemoryRouter>,
     )
 
+    expect(screen.getByText("Talipot RAG")).toBeInTheDocument()
     expect(screen.getByText("Dashboard")).toBeInTheDocument()
     expect(screen.getByText("Members")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Collapse sidebar" }))

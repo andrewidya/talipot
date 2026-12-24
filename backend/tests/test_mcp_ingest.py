@@ -2,9 +2,9 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.errors import AppError
-from app.core.rbac import Principal
-from app.services.mcp import ingest_text
+from talipot.core.errors import AppError
+from talipot.core.rbac import Principal
+from talipot.services.mcp import ingest_text
 
 
 def test_ingest_text_denies_read_only_keys_before_persistence(db_session) -> None:

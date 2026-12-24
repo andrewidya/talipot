@@ -2,15 +2,15 @@ from time import sleep
 
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_db
-from app.core.security import hash_password
-from app.main import app
-from app.models.acl_label import AclLabel
-from app.models.collection import Collection
-from app.models.document import Document
-from app.models.membership import Membership
-from app.models.tenant import Tenant
-from app.models.user import User
+from talipot.api.deps import get_db
+from talipot.core.security import hash_password
+from talipot.main import app
+from talipot.models.acl_label import AclLabel
+from talipot.models.collection import Collection
+from talipot.models.document import Document
+from talipot.models.membership import Membership
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
 
 
 def _seed_members(db_session):
@@ -177,7 +177,7 @@ def test_oversized_collection_json_uses_normal_request_limit() -> None:
 
 
 def test_collection_defaults_use_runtime_settings(db_session) -> None:
-    from app.core.config import get_settings
+    from talipot.core.config import get_settings
 
     _, _, owner, _, _ = _seed_members(db_session)
     settings = get_settings()

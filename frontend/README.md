@@ -1,6 +1,6 @@
-# RAG Brain Frontend
+# Talipot RAG Frontend
 
-React admin console and retrieval playground for RAG Brain. The frontend uses the
+React admin console and retrieval playground for Talipot RAG. The frontend uses the
 REST contract for generated types and hooks and keeps authorization enforcement in
 the backend.
 
@@ -22,7 +22,7 @@ the backend.
 - API Keys with owner/admin management, one-time secret reveal, scopes, ACL roles,
   expiry, revocation, and safe error states
 - MCP Connections with Streamable HTTP and stdio configuration guidance using
-  `${RAG_BRAIN_API_KEY}` placeholders only
+  `${TALIPOT_API_KEY}` placeholders only
 
 ## Development
 

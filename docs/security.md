@@ -7,7 +7,7 @@ Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/architecture.md`,
 
 ## 1. Scope
 
-This document defines the MVP security model for RAG Brain. It is not a
+This document defines the MVP security model for Talipot RAG. It is not a
 certification and does not claim SOC 2, ISO 27001, or HIPAA compliance.
 
 ## 2. Security Objectives
@@ -105,7 +105,7 @@ Sessions:
 
 API keys:
 
-- Format: `rbk_<prefix>_<secret>`.
+- Format: `tlpt_<prefix>_<secret>`.
 - Public prefix for lookup; secret hashed with Argon2id.
 - Secret shown once; never retrievable again.
 - Tenant-bound, scoped (`read`, `ingest`), ACL-bound, optionally expiring.

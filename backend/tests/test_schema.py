@@ -2,8 +2,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.db.base import Base
-from app.models import (
+from talipot.db.base import Base
+from talipot.models import (
     AclLabel,
     AuditEvent,
     Chunk,
