@@ -53,7 +53,14 @@ function AccountMenu({ email, isLoggingOut, onLogout }: AccountMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label="Account menu" />}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="aria-expanded:bg-accent aria-expanded:text-accent-foreground"
+            aria-label="Account menu"
+          />
+        }
       >
         <UserCircle />
       </DropdownMenuTrigger>
