@@ -8,6 +8,11 @@ import App from "./App"
 vi.mock("@/api/generated", () => ({
   ApiKeyScope: { read: "read", ingest: "ingest" },
   useLogin: vi.fn(),
+  useGetObservabilitySummary: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    data: { data: { generated_at: "2026-01-01T00:00:00Z" } },
+  })),
 }))
 
 describe("App", () => {

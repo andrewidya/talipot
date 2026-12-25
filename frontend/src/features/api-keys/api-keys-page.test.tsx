@@ -15,6 +15,11 @@ vi.mock("@/api/generated", () => ({
   ApiKeyScope: { read: "read", ingest: "ingest" },
   useCreateApiKey: vi.fn(),
   useGetSession: vi.fn(),
+  useGetObservabilitySummary: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    data: { data: { generated_at: "2026-01-01T00:00:00Z" } },
+  })),
   useListAclLabels: vi.fn(),
   useListApiKeys: vi.fn(),
   useRevokeApiKey: vi.fn(),

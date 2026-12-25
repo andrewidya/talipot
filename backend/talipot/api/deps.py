@@ -28,6 +28,7 @@ def get_current_auth(
     request: Request,
     db: Session = Depends(get_db),
 ) -> AuthenticatedContext:
+    request.state.db = db
     session_token = request.cookies.get(get_settings().session_cookie_name)
     authorization = request.headers.get("Authorization")
     if session_token and authorization:
@@ -38,6 +39,7 @@ def get_current_auth(
             authorization,
             request_id=getattr(request.state, "request_id", "req_unknown"),
         )
+        request.state.authenticated = authenticated
         retry_after = _api_key_rate_limiter.consume(
             [
                 f"api-key:{authenticated.principal.api_key_id}",
@@ -71,6 +73,15 @@ def require_csrf(
     if not isinstance(authenticated, AuthenticatedSession):
         raise AppError("forbidden", "A console session is required.", 403)
     return _validate_csrf(request, authenticated)
+
+
+def require_csrf_context(
+    request: Request,
+    authenticated: AuthenticatedContext = Depends(get_current_auth),
+) -> AuthenticatedContext:
+    if isinstance(authenticated, AuthenticatedSession):
+        return _validate_csrf(request, authenticated)
+    return authenticated
 
 
 def get_current_session(

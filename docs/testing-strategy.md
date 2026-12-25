@@ -1,7 +1,7 @@
 # Testing Strategy
 
 Status: Active
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 Related: `docs/architecture.md`, `docs/rbac-matrix.md`, `docs/security.md`,
 `docs/api-conventions.md`
 
@@ -78,6 +78,12 @@ API and database:
 - Document upload, metadata visibility, ACL update restrictions, delete.
 - Pagination, sorting allowlist, idempotency key behavior.
 - Error envelopes and status codes.
+- Observability summary role scoping, bounded windows, partial sections, worker
+  staleness, and safe failure responses.
+- Workspace settings safe-read allowlist, owner/admin mutation, CSRF, atomicity,
+  audit behavior, and API-key/editor/viewer denial.
+- REST search success/failure telemetry, bounded metadata, tenant/key identity,
+  and query/content redaction.
 
 Tenant isolation:
 
@@ -233,6 +239,7 @@ Map each threat in `docs/security.md` to a test:
 - XSS rendering of chunk content.
 - MCP auth bypass and tool scope.
 - Audit event emission for admin actions and denials.
+- Operational summary and worker heartbeat redaction and role-scope tests.
 - Dependency, secret, and container scans.
 
 ## 12. Performance and Load Tests

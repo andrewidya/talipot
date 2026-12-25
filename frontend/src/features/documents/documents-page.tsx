@@ -27,6 +27,7 @@ import { DocumentDetailSheet } from "@/features/documents/document-detail-sheet"
 import { DocumentProcessingActions } from "@/features/documents/document-processing-actions"
 import { UploadDocumentDialog } from "@/features/documents/upload-document-dialog"
 import { IngestionStatusBadge } from "@/components/rag/ingestion-status-badge"
+import { OperationalStatus } from "@/components/rag/operational-status"
 
 const STATUS_POLL_INTERVAL_MS = 5_000
 const MAX_STATUS_POLLS = 12
@@ -242,6 +243,7 @@ export function DocumentsPage() {
             Upload source material and inspect its ingestion metadata.
           </p>
         </div>
+        <OperationalStatus />
         {canUpload(role) && (
           <Button disabled={collectionItems.length === 0} onClick={() => setUploadOpen(true)}>
             <FileUp />

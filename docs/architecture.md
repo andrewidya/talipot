@@ -330,8 +330,10 @@ Rate limiting:
 Audit:
 
 - Append-only `audit_events`.
-- Login, invite, role/ACL change, key lifecycle, content mutation, settings,
-  authorization denial, and MCP calls.
+- Login, invite, role/ACL change, key lifecycle, content mutation, workspace
+  settings, REST search outcomes, authorization denial, and MCP calls.
+- Search telemetry stores bounded outcome metadata only; query text and retrieved
+  content are never persisted in audit events.
 
 ## 10. Observability
 
@@ -340,7 +342,16 @@ Audit:
 - `X-Request-ID` accepted or generated and echoed back.
 - `GET /healthz` for liveness.
 - `GET /readyz` checks database and model availability.
-- Usage metrics derived from audit events in MVP.
+- `GET /v1/observability/summary` provides session-only, tenant-scoped metrics.
+- Owners/admins receive bounded workspace, ingestion, activity, and worker metrics.
+- Editors/viewers receive only ACL-visible collection/document counts and ingestion
+  statuses; activity, worker, queue-age, retry, member, and API-key metrics are
+  withheld.
+- Worker heartbeats are persisted and stale workers are identified without
+  blocking ingestion.
+- Summary sections fail independently with stable error codes and no internal
+  failure details.
+- Usage and search activity metrics are derived from bounded audit events in MVP.
 - Prometheus metrics are a Phase 2 addition.
 
 ## 11. Deployment and Operations

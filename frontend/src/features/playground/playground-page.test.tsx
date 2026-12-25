@@ -8,6 +8,11 @@ import { PlaygroundPage } from "./playground-page"
 vi.mock("@/api/generated", () => ({
   useListCollections: vi.fn(),
   useSearchContent: vi.fn(),
+  useGetObservabilitySummary: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    data: { data: { generated_at: "2026-01-01T00:00:00Z" } },
+  })),
 }))
 
 const collections = {

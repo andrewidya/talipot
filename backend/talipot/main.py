@@ -1,4 +1,5 @@
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -95,6 +96,7 @@ def log_audit_failure(request_id: str) -> None:
 async def add_request_id(request: Request, call_next):
     request_id = resolve_request_id(request.headers.get(REQUEST_ID_HEADER))
     request.state.request_id = request_id
+    started_at = time.monotonic()
     response = None
     if request.method == "POST" and request.url.path == "/v1/documents":
         # ASGI server peer addresses are used here; forwarded headers are not trusted.
@@ -113,6 +115,7 @@ async def add_request_id(request: Request, call_next):
             )
     if response is None:
         response = await call_next(request)
+    _record_search_telemetry(request, response, started_at)
     response.headers[REQUEST_ID_HEADER] = request_id
     if request.url.path.startswith(
         (
@@ -124,6 +127,8 @@ async def add_request_id(request: Request, call_next):
             "/v1/search",
             "/v1/api-keys",
             "/v1/mcp",
+            "/v1/observability",
+            "/v1/workspace/settings",
             "/mcp",
         )
     ):
@@ -149,6 +154,63 @@ def _error_payload(request: Request, code: str, message: str, details=None) -> d
             "request_id": getattr(request.state, "request_id", "req_unknown"),
         }
     }
+
+
+def _record_search_telemetry(request: Request, response, started_at: float) -> None:
+    if request.method != "POST" or request.url.path != "/v1/search":
+        return
+    authenticated = getattr(request.state, "authenticated", None)
+    db = getattr(request.state, "db", None)
+    if authenticated is None or db is None:
+        return
+    status_code = response.status_code
+    action = "search.completed" if status_code < 400 else "search.failed"
+    result = (
+        "ok"
+        if status_code < 400
+        else "denied"
+        if status_code in {401, 403}
+        else "failed"
+    )
+    metadata = {
+        "http_status": status_code,
+        "latency_ms": min(600_000, max(0, int((time.monotonic() - started_at) * 1000))),
+    }
+    for key in ("result_count", "rerank_applied"):
+        if hasattr(request.state, key):
+            metadata[key] = getattr(request.state, key)
+    if status_code >= 400:
+        metadata["error_code"] = {
+            401: "unauthenticated",
+            403: "forbidden",
+            404: "not_found",
+            422: "validation_error",
+            429: "rate_limited",
+            503: "service_unavailable",
+        }.get(status_code, "request_failed")
+    try:
+        db.rollback()
+        record_event(
+            db,
+            tenant_id=authenticated.principal.tenant_id,
+            actor_type=authenticated.actor_type,
+            actor_id=authenticated.actor_id,
+            action=action,
+            result=result,
+            request_id=getattr(request.state, "request_id", "req_unknown"),
+            resource_type="search",
+            resource_id="/v1/search",
+            ip=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+            metadata=metadata,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.warning(
+            "search telemetry write failed request_id=%s",
+            getattr(request.state, "request_id", "req_unknown"),
+        )
 
 
 def _is_content_denial(request: Request, status_code: int) -> bool:

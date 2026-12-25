@@ -4,6 +4,7 @@ import argparse
 import logging
 import signal
 import threading
+import uuid
 from collections.abc import Callable
 
 from talipot.core.config import Settings, get_settings
@@ -16,6 +17,13 @@ from talipot.services.ingestion import (
     claim_next_job,
     process_claimed_job,
     renew_job_lease,
+)
+from talipot.services.observability import (
+    cleanup_workers,
+    mark_worker_ready,
+    refresh_worker,
+    register_worker,
+    stop_worker,
 )
 from talipot.services.storage import LocalFileStorage
 
@@ -72,6 +80,9 @@ class IngestionWorker:
         self.ready = False
         self.stopping = False
         self._stop_event = threading.Event()
+        self._heartbeat_stop = threading.Event()
+        self.worker_id: uuid.UUID | None = None
+        self._heartbeat_thread: threading.Thread | None = None
         self._job_slots = threading.BoundedSemaphore(self.settings.worker_concurrency)
 
     def start(self) -> None:
@@ -81,11 +92,61 @@ class IngestionWorker:
             batch_size=self.settings.embedding_batch_size,
             max_tokens=self.settings.embedding_max_tokens,
         )
+        self.worker_id = uuid.uuid4()
+        try:
+            db = self.session_factory()
+            try:
+                cleanup_workers(db)
+                register_worker(
+                    db,
+                    worker_id=self.worker_id,
+                    capacity=self.settings.worker_concurrency,
+                )
+                mark_worker_ready(db, worker_id=self.worker_id)
+            finally:
+                db.close()
+        except Exception:
+            logger.warning("worker heartbeat registration failed")
         self.ready = True
+        self._heartbeat_thread = threading.Thread(
+            target=self._heartbeat_loop,
+            daemon=True,
+            name="worker-heartbeat",
+        )
+        self._heartbeat_thread.start()
 
     def stop(self) -> None:
         self.stopping = True
         self._stop_event.set()
+        self._heartbeat_stop.set()
+        if self._heartbeat_thread is not None:
+            self._heartbeat_thread.join(timeout=2)
+        if self.worker_id is not None:
+            try:
+                db = self.session_factory()
+                try:
+                    stop_worker(db, worker_id=self.worker_id)
+                finally:
+                    db.close()
+            except Exception:
+                logger.warning("worker heartbeat stop failed")
+
+    def _heartbeat_loop(self) -> None:
+        interval = self.settings.worker_heartbeat_interval_seconds
+        while not self._heartbeat_stop.wait(interval):
+            if self.worker_id is None:
+                return
+            db = None
+            try:
+                db = self.session_factory()
+                refresh_worker(db, worker_id=self.worker_id)
+            except Exception:
+                if db is not None:
+                    db.rollback()
+                logger.warning("worker heartbeat refresh failed")
+            finally:
+                if db is not None:
+                    db.close()
 
     def _run_loop(self) -> None:
         while not self.stopping:
@@ -228,6 +289,8 @@ def main() -> int:
     except Exception:
         logger.error("worker startup failed")
         return 1
+    finally:
+        worker.stop()
     return 0
 
 

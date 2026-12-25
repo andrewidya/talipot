@@ -1,3 +1,4 @@
+from datetime import datetime
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -13,7 +14,11 @@ from talipot.models.audit_event import AuditEvent
 from talipot.models.membership import Membership
 from talipot.models.tenant import Tenant
 from talipot.models.user import User
-from talipot.services.audit import list_events, record_event
+from talipot.services.audit import (
+    _validate_audit_filters,
+    list_events,
+    record_event,
+)
 
 
 def _seed_members(db_session):
@@ -266,3 +271,49 @@ def test_authenticated_content_denials_are_audited(db_session) -> None:
     )
     codes = {event.event_metadata["code"] for event in denied_events}
     assert {"not_found", "validation_error"} <= codes
+
+
+def test_audit_filters_reject_unbounded_values_and_invalid_ranges() -> None:
+    with pytest.raises(Exception, match="too long"):
+        _validate_audit_filters(
+            cursor=None,
+            actor="a" * 256,
+            action=None,
+            result=None,
+            resource_type=None,
+            start=None,
+            end=None,
+        )
+    with pytest.raises(Exception, match="date range"):
+        _validate_audit_filters(
+            cursor=None,
+            actor=None,
+            action=None,
+            result=None,
+            resource_type=None,
+            start=datetime(2026, 1, 2),
+            end=datetime(2026, 1, 1),
+        )
+
+
+def test_new_audit_actions_keep_only_safe_metadata() -> None:
+    from talipot.services.audit import _bounded_audit_metadata
+
+    assert _bounded_audit_metadata(
+        "search.failed",
+        {
+            "http_status": 503,
+            "error_code": "service_unavailable",
+            "latency_ms": 20,
+            "query": "private search",
+            "document_content": "private content",
+        },
+    ) == {
+        "http_status": 503,
+        "error_code": "service_unavailable",
+        "latency_ms": 20,
+    }
+    assert _bounded_audit_metadata(
+        "workspace.settings.updated",
+        {"changed_fields": ["name"], "secret": "private"},
+    ) == {"changed_fields": ["name"]}

@@ -1,7 +1,7 @@
 # State Matrix — Talipot RAG Admin Console
 
 Status: Draft
-Last updated: 2026-12-16
+Last updated: 2026-12-25
 Related: `docs/wireframes.md`, `docs/design-system.md`,
 `docs/api-conventions.md`, `docs/testing-strategy.md`
 
@@ -67,7 +67,7 @@ Rules:
 | MCP Connections | Config skeleton | No read key guidance | n/a | Config load error | No page access | Copy/clipboard unavailable |
 | Members | Table skeleton | Owner only + Invite | No matches + Clear | Table error + Retry | No page access | Pending invite expiry unknown |
 | Audit | Table skeleton | No events | No matches + Clear | Table error + Retry | No page access | Metadata redacted |
-| Settings | Form skeleton | n/a | n/a | Load error + Retry | Read-only or no access | Some fields unavailable |
+| Settings | Form skeleton | n/a | n/a | Load error + Retry | Safe read-only for editor/viewer; no mutation | Some fields unavailable |
 
 ## 5. Data Table Contract
 
@@ -168,6 +168,8 @@ default-focus the destructive button.
 ## 10. Polling and Freshness
 
 - Dashboard metrics: refresh every 30 seconds while visible; include manual refresh.
+- Operational summary widgets show a last-updated timestamp and retain healthy
+  widgets when another summary section is unavailable.
 - Documents: refresh every 5 seconds while an active ingestion row is visible.
 - Audit: manual refresh; no background polling.
 - Playground: no polling.

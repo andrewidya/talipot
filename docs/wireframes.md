@@ -1,7 +1,7 @@
 # Wireframes — Talipot RAG Admin Console
 
 Status: Draft
-Last updated: 2026-12-16
+Last updated: 2026-12-25
 Related: `docs/design-system.md`, `docs/design-tokens.md`,
 `docs/rbac-matrix.md`, `docs/api-conventions.md`
 
@@ -62,7 +62,7 @@ Shell rules:
 | MCP Connections | No | No | No | Read/copy | Read/copy |
 | Members | No | No | No | Invite/update/remove non-owner | Full, last-owner guard |
 | Audit | No | No | No | Read | Read |
-| Settings | No | No | No | Read/update workspace settings | Full |
+| Settings | No | Read safe settings | Read safe settings | Read/update workspace settings | Full |
 
 Denied pages return a permission state that does not reveal hidden resources.
 

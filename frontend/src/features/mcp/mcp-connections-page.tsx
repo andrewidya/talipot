@@ -3,6 +3,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { OperationalStatus } from "@/components/rag/operational-status"
 
 function CopyButton({ value }: { value: string }) {
   return (
@@ -67,6 +68,7 @@ export function McpConnectionsPage() {
           proxy.
         </p>
       </header>
+      <OperationalStatus />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>

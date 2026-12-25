@@ -280,21 +280,39 @@ warnings.
 
 ## Phase 6: Admin Console and Observability
 
-Suggested OpenSpec change: `phase-6-admin-console`.
+Phase 6, `phase-6-admin-console`, is complete and archived:
 
-- Add dashboard ingestion, document, query, and worker metrics.
-- Add cross-page observability to Documents, Collections, Playground, API Keys, and MCP.
-- Add Audit Log UI with tenant-scoped filters and pagination.
-- Add Settings page for workspace and operational configuration.
-- Add content mutation, key lifecycle, ingestion, and MCP audit events.
-- Add worker lag, ingestion failure, and retry visibility.
-- Ensure every page implements loading, empty, error, forbidden, not-found, and mutation states.
-- Complete keyboard, screen-reader, light-theme, and dark-theme checks.
+- Role-scoped, tenant-scoped operational summary for owners/admins and ACL-visible
+  metrics for editors/viewers.
+- Persisted worker heartbeat lifecycle with startup, refresh, graceful stop, and
+  stale-worker detection.
+- Safe ingestion queue, retry, activity, and worker metrics with partial-section
+  failure handling and no protected content.
+- Audit Log UI with bounded tenant filters, cursor pagination, manual refresh, and
+  redacted metadata.
+- Workspace Settings UI and API with safe read-only deployment values, owner/admin
+  mutations, CSRF protection, atomic persistence, and settings audit events.
+- REST search success/failure telemetry with bounded latency, result count, rerank
+  state, stable error codes, and no query or retrieved-content fields.
+- Operational freshness and partial-unavailable surfaces on Dashboard, Documents,
+  Collections, Playground, API Keys, and MCP Connections.
+- Contract updates, generated clients, migration/model checks, RBAC/isolation tests,
+  and frontend coverage for loading, empty, error, forbidden, stale, and mutation
+  states.
 
-The MVP admin console includes Login, Accept Invite, Dashboard, Documents,
-Playground, Collections, API Keys, MCP Connections, Members, Audit, and Settings.
+Phase 6 is archived at
+`openspec/changes/archive/2026-12-25-phase-6-admin-console/`.
 
-Reference: `docs/product.md` MVP Scope and `docs/state-matrix.md`.
+Verification: OpenAPI lint and generation, `make lint`, frontend tests (67 passed),
+frontend production build, and targeted backend Phase 6 tests passed. `npm audit`
+reported zero vulnerabilities and Gitleaks found no leaks. `transformers` was
+upgraded to `5.27.1`; `pip-audit` still reports `Pillow 13.0.0`
+(`CVE-2026-137940`) with no published fix version. The security gate remains
+open, and PostgreSQL-dependent migration/full integration checks must be rerun in
+an environment with PostgreSQL available.
+
+References: `docs/product.md` MVP Scope, `docs/state-matrix.md`,
+`docs/architecture.md`, and `docs/testing-strategy.md`.
 
 ## Phase 7: MVP Hardening and Release
 
@@ -344,7 +362,8 @@ The first MVP is complete when:
 
 ## Immediate Next Step
 
-1. Create branch `feature/admin-console` from `develop` with a dedicated worktree.
-2. Create the `phase-6-admin-console` OpenSpec proposal.
-3. Add admin-console observability, audit-log UI, workspace settings, and operational
-   metrics without weakening backend authorization or tenant isolation.
+1. Resolve the remaining Pillow security finding or approve a time-bounded,
+   documented security exception without weakening scan visibility.
+2. Rerun the full PostgreSQL-backed integration and migration gates.
+3. Create the `phase-7-mvp-hardening` OpenSpec change for E2E, performance,
+   container hardening, production security, and CI enforcement.

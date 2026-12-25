@@ -12,6 +12,8 @@ import { DocumentsPage } from "@/features/documents/documents-page"
 import { PlaygroundPage } from "@/features/playground/playground-page"
 import { ApiKeysPage } from "@/features/api-keys/api-keys-page"
 import { McpConnectionsPage } from "@/features/mcp/mcp-connections-page"
+import { AuditPage } from "@/features/audit/audit-page"
+import { SettingsPage } from "@/features/settings/settings-page"
 
 export function AppRouter() {
   return (
@@ -84,6 +86,26 @@ export function AppRouter() {
           <SessionGate>
             <AppShell>
               <McpConnectionsPage />
+            </AppShell>
+          </SessionGate>
+        }
+      />
+      <Route
+        path="/audit"
+        element={
+          <SessionGate>
+            <AppShell>
+              <AuditPage />
+            </AppShell>
+          </SessionGate>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <SessionGate>
+            <AppShell>
+              <SettingsPage />
             </AppShell>
           </SessionGate>
         }

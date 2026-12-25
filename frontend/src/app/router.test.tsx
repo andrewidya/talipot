@@ -17,6 +17,27 @@ vi.mock("@/api/generated", () => ({
   useCreateApiKey: () => ({ isPending: false, isError: false }),
   useGetMcpInfo: () => ({ isPending: false, isError: false, data: { data: {} } }),
   useGetSession: () => ({ isPending: false, isError: false, data: { data: { role: "owner" } } }),
+  useGetObservabilitySummary: () => ({
+    isPending: false,
+    isError: false,
+    data: { data: { generated_at: "2026-01-01T00:00:00Z" } },
+  }),
+  useListAuditEvents: () => ({
+    isPending: false,
+    isError: false,
+    data: { data: { items: [], next_cursor: null } },
+  }),
+  useGetWorkspaceSettings: () => ({
+    isPending: false,
+    isError: false,
+    data: { data: { id: "tenant-1", name: "Talipot", slug: "talipot", deployment: {} } },
+  }),
+  useUpdateWorkspaceSettings: () => ({
+    isPending: false,
+    isError: false,
+    isSuccess: false,
+    mutate: vi.fn(),
+  }),
   useListAclLabels: () => ({ isPending: false, isError: false, data: { data: { items: [] } } }),
   useListApiKeys: () => ({ isPending: false, isError: false, data: { data: { items: [] } } }),
   useRevokeApiKey: () => ({ isPending: false, isError: false }),
@@ -40,5 +61,22 @@ describe("AppRouter", () => {
     )
 
     expect(screen.getByRole("heading", { name: /find the thread/i })).toBeInTheDocument()
+  })
+
+  it("renders the audit and settings routes", () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/audit"]}>
+        <AppRouter />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole("heading", { name: /audit log/i })).toBeInTheDocument()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <AppRouter />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeInTheDocument()
   })
 })

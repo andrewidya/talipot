@@ -75,7 +75,9 @@ Workspace and access:
 
 | Method | Path | Auth |
 |---|---|---|
-| GET, PATCH | `/v1/workspace` | Session |
+| GET | `/v1/workspace` | Session |
+| GET | `/v1/workspace/settings` | Session |
+| PATCH | `/v1/workspace/settings` | Session + CSRF |
 | GET | `/v1/members` | Session |
 | PATCH, DELETE | `/v1/members/{user_id}` | Session |
 | GET, POST | `/v1/invitations` | Session |
@@ -109,7 +111,7 @@ Operations:
 | DELETE | `/v1/api-keys/{key_id}` | Session |
 | GET | `/v1/mcp/info` | Session |
 | GET | `/v1/audit-events` | Session |
-| GET | `/v1/usage` | Session |
+| GET | `/v1/observability/summary` | Session |
 
 MCP:
 
@@ -164,6 +166,18 @@ Headers:
 - `Location` for created or accepted resources.
 - `X-Request-ID` on every response.
 - `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`.
+- `Cache-Control: no-store` on session, audit, invitation, search,
+  observability, workspace-settings, API-key, and MCP responses.
+
+Observability and settings:
+
+- The observability summary accepts only `1h`, `24h`, `7d`, or `30d`; omitted
+  windows default to `24h`.
+- The summary is session-only and derives tenant identity from the authenticated
+  principal.
+- Workspace settings expose only the approved safe deployment allowlist.
+- Settings updates accept only the editable workspace name and require CSRF for
+  cookie-authenticated mutations.
 
 ## 7. Status Codes and Error Codes
 

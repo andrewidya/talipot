@@ -31,6 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { CollectionDialog, type CollectionValues } from "@/features/collections/collection-dialog"
+import { OperationalStatus } from "@/components/rag/operational-status"
 import { queryClient } from "@/lib/query-client"
 
 function canMutate(role?: Role): boolean {
@@ -224,6 +225,7 @@ export function CollectionsPage() {
             Shape how documents will be chunked when the ingestion worker is enabled.
           </p>
         </div>
+        <OperationalStatus />
         {canMutate(role) && (
           <Button onClick={openCreate}>
             <Plus />

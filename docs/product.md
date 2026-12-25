@@ -2,7 +2,7 @@
 
 Status: Draft
 Owner: TBD
-Last updated: 2026-12-16
+Last updated: 2026-12-25
 
 ## 1. Summary
 
@@ -34,6 +34,8 @@ minutes.
 - MCP-first: streamable HTTP for remote clients, stdio wrapper for local clients.
 - HTTP API for custom integrations.
 - Admin console for ingestion, access control, keys, and diagnostics.
+- Role-scoped operational visibility for ingestion, retrieval activity, and worker
+  availability without exposing protected content.
 - Retrieval-only: returns chunks, scores, and citations; no generated answers.
 
 ## 5. Personas
@@ -137,6 +139,12 @@ provable denial and audit trails.
 - FR-11: Document metadata visibility follows ACL for `editor`/`viewer`;
   `owner`/`admin` may inspect metadata for administration, but metadata access
   never grants content access and is audited.
+- FR-12: Operational summaries are tenant-scoped and role-scoped; editors/viewers
+  receive only ACL-visible collection/document counts and ingestion statuses.
+- FR-13: Workspace settings expose only an approved safe deployment allowlist;
+  mutations are owner/admin-only, CSRF-protected, atomic, and audited.
+- FR-14: REST search telemetry records bounded outcomes without query text,
+  retrieved content, embeddings, credentials, or authorization headers.
 
 ## 11. Non-Functional Requirements
 

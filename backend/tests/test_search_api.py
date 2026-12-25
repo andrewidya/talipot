@@ -148,3 +148,86 @@ def test_search_without_session_is_unauthenticated(db_session) -> None:
 
     assert response.status_code == 401
     assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_search_telemetry_is_bounded_and_redacts_query(monkeypatch) -> None:
+    from talipot import main
+
+    events = []
+    db = SimpleNamespace(
+        rollback=lambda: None,
+        commit=lambda: None,
+    )
+    request = SimpleNamespace(
+        method="POST",
+        url=SimpleNamespace(path="/v1/search"),
+        state=SimpleNamespace(
+            authenticated=SimpleNamespace(
+                principal=Principal(
+                    user_id=uuid4(),
+                    tenant_id=uuid4(),
+                    role="viewer",
+                    acl_roles=("public",),
+                ),
+                actor_type="user",
+                actor_id="user-1",
+            ),
+            db=db,
+            request_id="req-search",
+            result_count=2,
+            rerank_applied=True,
+        ),
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers={"user-agent": "test", "authorization": "secret"},
+    )
+    response = SimpleNamespace(status_code=200)
+    monkeypatch.setattr(
+        main,
+        "record_event",
+        lambda *_args, **kwargs: events.append(kwargs),
+    )
+
+    main._record_search_telemetry(request, response, 0)
+
+    metadata = events[0]["metadata"]
+    assert events[0]["action"] == "search.completed"
+    assert metadata["result_count"] == 2
+    assert metadata["rerank_applied"] is True
+    assert "query" not in metadata
+    assert "authorization" not in metadata
+
+
+def test_search_telemetry_write_failure_is_best_effort(monkeypatch) -> None:
+    from talipot import main
+
+    db = SimpleNamespace(
+        rollback=lambda: None,
+        commit=lambda: None,
+    )
+    request = SimpleNamespace(
+        method="POST",
+        url=SimpleNamespace(path="/v1/search"),
+        state=SimpleNamespace(
+            authenticated=SimpleNamespace(
+                principal=Principal(
+                    user_id=uuid4(),
+                    tenant_id=uuid4(),
+                    role="viewer",
+                    acl_roles=("public",),
+                ),
+                actor_type="user",
+                actor_id="user-1",
+            ),
+            db=db,
+            request_id="req-search-failure",
+        ),
+        client=None,
+        headers={},
+    )
+    monkeypatch.setattr(
+        main,
+        "record_event",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("db secret")),
+    )
+
+    main._record_search_telemetry(request, SimpleNamespace(status_code=503), 0)

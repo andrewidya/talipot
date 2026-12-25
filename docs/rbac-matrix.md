@@ -98,13 +98,15 @@ Examples:
 
 ## 6. Human Role Matrix
 
-Legend: ✅ allowed, ❌ denied, ⚠️ conditional.
+Legend: ✅ allowed, ❌ denied, ⚠️ conditional. Operational summary scope is shown
+as `full` or `ACL-visible`; backend authorization remains authoritative.
 
 ### 6.1 Workspace and Members
 
 | Capability | Owner | Admin | Editor | Viewer |
 |---|---|---|---|---|
 | View workspace | ✅ | ✅ | ✅ | ✅ |
+| Read workspace settings | ✅ | ✅ | ✅ | ✅ |
 | Update workspace settings | ✅ | ✅ | ❌ | ❌ |
 | Delete or transfer workspace | ✅ | ❌ | ❌ | ❌ |
 | List members | ✅ | ✅ | ❌ | ❌ |
@@ -112,7 +114,7 @@ Legend: ✅ allowed, ❌ denied, ⚠️ conditional.
 | Change member role or ACL | ✅ | ⚠️ | ❌ | ❌ |
 | Remove member | ✅ | ⚠️ | ❌ | ❌ |
 | View audit log | ✅ | ✅ | ❌ | ❌ |
-| View usage metrics | ✅ | ✅ | ❌ | ❌ |
+| View operational summary | ✅ full | ✅ full | ✅ ACL-visible | ✅ ACL-visible |
 
 `⚠️` Admin may act only on non-owner members and may not grant `owner`.
 
@@ -221,6 +223,8 @@ Events:
 - ACL changed.
 - Authorization denied.
 - Settings changed.
+- REST search success and failure outcomes with bounded metadata.
+- Worker heartbeat and operational summary data contain no document content.
 - MCP tool invocation (at least tool name, key id, result count, latency).
 
 Fields:

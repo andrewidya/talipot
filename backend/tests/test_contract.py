@@ -98,6 +98,50 @@ def test_contract_marks_sensitive_responses_non_cacheable() -> None:
     assert accept_response["headers"]["Cache-Control"]["$ref"].endswith("NoStore")
 
 
+def test_phase_six_contract_declares_role_scoped_observability_and_settings() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    paths = contract["paths"]
+    schemas = contract["components"]["schemas"]
+
+    summary = paths["/v1/observability/summary"]["get"]
+    assert summary["operationId"] == "getObservabilitySummary"
+    assert summary["security"] == [{"sessionCookie": []}]
+    assert summary["parameters"][0]["schema"]["$ref"].endswith("/ObservabilityWindow")
+    assert summary["responses"]["200"]["headers"]["Cache-Control"]["$ref"].endswith(
+        "NoStore"
+    )
+
+    window = schemas["ObservabilityWindow"]
+    assert window["enum"] == ["1h", "24h", "7d", "30d"]
+    assert window["default"] == "24h"
+    assert schemas["UpdateWorkspaceSettingsRequest"]["additionalProperties"] is False
+    assert schemas["WorkspaceSettings"]["additionalProperties"] is False
+
+    settings = paths["/v1/workspace/settings"]
+    assert settings["get"]["security"] == [{"sessionCookie": []}]
+    assert settings["patch"]["security"] == [{"sessionCookie": []}]
+    assert any(
+        parameter["$ref"].endswith("CsrfToken")
+        for parameter in settings["patch"]["parameters"]
+    )
+    assert "deployment" in schemas["WorkspaceSettings"]["properties"]
+    assert "secret" not in schemas["WorkspaceDeploymentSettings"]["properties"]
+
+
+def test_phase_six_audit_filters_are_bounded() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    parameters = contract["paths"]["/v1/audit-events"]["get"]["parameters"]
+    by_name = {
+        parameter["name"]: parameter for parameter in parameters if "name" in parameter
+    }
+
+    assert by_name["actor"]["schema"]["maxLength"] == 255
+    assert by_name["action"]["schema"]["maxLength"] == 120
+    assert by_name["result"]["schema"]["maxLength"] == 32
+    assert by_name["resource_type"]["schema"]["maxLength"] == 80
+    assert contract["components"]["parameters"]["Cursor"]["schema"]["maxLength"] == 512
+
+
 def test_phase_four_search_contract_is_bounded_and_redacted() -> None:
     contract = yaml.safe_load(CONTRACT_PATH.read_text())
     operation = contract["paths"]["/v1/search"]["post"]

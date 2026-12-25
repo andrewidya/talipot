@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     collection_chunk_overlap_default: int = Field(default=64, ge=0, le=512)
     worker_concurrency: int = Field(default=2, ge=1, le=16)
     worker_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60)
+    worker_heartbeat_interval_seconds: int = Field(default=15, ge=1, le=300)
+    worker_liveness_timeout_seconds: int = Field(default=60, ge=5, le=3600)
     ingestion_lease_seconds: int = Field(default=300, ge=30, le=3600)
     ingestion_stale_timeout_seconds: int = Field(default=900, gt=300, le=86400)
     ingestion_max_attempts: int = Field(default=3, ge=1, le=10)

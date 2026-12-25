@@ -112,6 +112,208 @@ export interface CsrfResponse {
   csrf_token: string;
 }
 
+export interface WorkspaceDeploymentSettings {
+  /** @maxLength 128 */
+  embedding_model: string;
+  /** @maxLength 128 */
+  embedding_revision: string;
+  /** @minimum 1 */
+  embedding_dimension: number;
+  /**
+     * @minimum 1
+     * @maximum 16
+     */
+  worker_concurrency: number;
+  /** @minimum 1 */
+  upload_max_bytes: number;
+  /** @minimum 1 */
+  parser_max_bytes: number;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  ingestion_max_attempts: number;
+  /** @minimum 1 */
+  retrieval_rate_limit_attempts: number;
+  /** @minimum 1 */
+  retrieval_rate_limit_window_seconds: number;
+}
+
+export interface WorkspaceSettings {
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  /** @maxLength 120 */
+  slug: string;
+  deployment: WorkspaceDeploymentSettings;
+}
+
+export interface UpdateWorkspaceSettingsRequest {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+}
+
+export type ObservabilityWindow = typeof ObservabilityWindow[keyof typeof ObservabilityWindow];
+
+
+export const ObservabilityWindow = {
+  '1h': '1h',
+  '24h': '24h',
+  '7d': '7d',
+  '30d': '30d',
+} as const;
+
+export interface SummarySection {
+  available: boolean;
+  /**
+     * @maxLength 64
+     * @nullable
+     */
+  error_code?: string | null;
+}
+
+export type OperationalSnapshot = SummarySection & ({
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  members_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  collections_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  documents_count?: number | null;
+  documents_by_status?: {
+  /** @minimum 0 */
+  queued?: number;
+  /** @minimum 0 */
+  processing?: number;
+  /** @minimum 0 */
+  ready?: number;
+  /** @minimum 0 */
+  failed?: number;
+};
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  chunks_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  active_api_keys_count?: number | null;
+});
+
+export type OperationalIngestion = SummarySection & ({
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  queued_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  processing_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  ready_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  failed_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  retrying_count?: number | null;
+  /** @nullable */
+  oldest_queued_at?: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  oldest_queued_age_seconds?: number | null;
+});
+
+export type OperationalActivity = SummarySection & ({
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  search_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  search_failure_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  mcp_search_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  average_latency_ms?: number | null;
+});
+
+export type WorkerStatusStatus = typeof WorkerStatusStatus[keyof typeof WorkerStatusStatus];
+
+
+export const WorkerStatusStatus = {
+  starting: 'starting',
+  ready: 'ready',
+  stopping: 'stopping',
+  stopped: 'stopped',
+} as const;
+
+export interface WorkerStatus {
+  worker_id: string;
+  status: WorkerStatusStatus;
+  started_at: string;
+  last_heartbeat_at: string;
+  /** @nullable */
+  stopped_at?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 128
+     */
+  capacity: number;
+  stale: boolean;
+}
+
+export type OperationalWorkers = SummarySection & {
+  /** @maxItems 100 */
+  workers?: WorkerStatus[];
+};
+
+export interface OperationalSummary {
+  generated_at: string;
+  role: Role;
+  window: ObservabilityWindow;
+  snapshot: OperationalSnapshot;
+  ingestion: OperationalIngestion;
+  activity: OperationalActivity;
+  workers: OperationalWorkers;
+}
+
 export interface Member {
   user: UserSummary;
   role: Role;
@@ -851,7 +1053,12 @@ export type ListInvitationsParams = {
    * @maximum 100
    */
   limit?: LimitParameter;
+  /** @maxLength 512 */
   cursor?: CursorParameter;
+};
+
+export type GetObservabilitySummaryParams = {
+  window?: ObservabilityWindow;
 };
 
 export type ListMembersParams = {
@@ -860,6 +1067,7 @@ export type ListMembersParams = {
    * @maximum 100
    */
   limit?: LimitParameter;
+  /** @maxLength 512 */
   cursor?: CursorParameter;
 };
 
@@ -869,10 +1077,15 @@ export type ListAuditEventsParams = {
    * @maximum 100
    */
   limit?: LimitParameter;
+  /** @maxLength 512 */
   cursor?: CursorParameter;
+  /** @maxLength 255 */
   actor?: string;
+  /** @maxLength 120 */
   action?: string;
+  /** @maxLength 32 */
   result?: string;
+  /** @maxLength 80 */
   resource_type?: string;
   from?: string;
   to?: string;
@@ -884,6 +1097,7 @@ export type ListCollectionsParams = {
    * @maximum 100
    */
   limit?: LimitParameter;
+  /** @maxLength 512 */
   cursor?: CursorParameter;
 };
 
@@ -893,6 +1107,7 @@ export type ListDocumentsParams = {
    * @maximum 100
    */
   limit?: LimitParameter;
+  /** @maxLength 512 */
   cursor?: CursorParameter;
 };
 
@@ -902,6 +1117,7 @@ export type ListDocumentChunksParams = {
    * @maximum 100
    */
   limit?: LimitParameter;
+  /** @maxLength 512 */
   cursor?: CursorParameter;
 };
 
@@ -911,6 +1127,7 @@ export type ListApiKeysParams = {
    * @maximum 100
    */
   limit?: LimitParameter;
+  /** @maxLength 512 */
   cursor?: CursorParameter;
 };
 
@@ -2425,6 +2642,386 @@ export function useGetWorkspace<TData = Awaited<ReturnType<typeof getWorkspace>>
   const queryOptions = getGetWorkspaceQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspace>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getWorkspaceSettingsResponse200 = {
+  data: WorkspaceSettings
+  status: 200
+}
+
+export type getWorkspaceSettingsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getWorkspaceSettingsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type getWorkspaceSettingsResponseSuccess = (getWorkspaceSettingsResponse200) & {
+  headers: Headers;
+};
+export type getWorkspaceSettingsResponseError = (getWorkspaceSettingsResponse401 | getWorkspaceSettingsResponse500) & {
+  headers: Headers;
+};
+
+export type getWorkspaceSettingsResponse = (getWorkspaceSettingsResponseSuccess | getWorkspaceSettingsResponseError)
+
+export const getGetWorkspaceSettingsUrl = () => {
+
+
+
+
+  return `/v1/workspace/settings`
+}
+
+/**
+ * @summary Get safe workspace and deployment settings
+ */
+export const getWorkspaceSettings = async ( options?: Parameters<typeof customInstance>[1]): Promise<getWorkspaceSettingsResponse> => {
+
+  return customInstance<getWorkspaceSettingsResponse>(getGetWorkspaceSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWorkspaceSettingsQueryKey = () => {
+    const queryKey = [
+    `/v1/workspace/settings`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getWorkspaceSettings>>, ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>;
+    }
+
+
+export const getGetWorkspaceSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getWorkspaceSettings>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceSettings>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWorkspaceSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWorkspaceSettings>>> = ({ signal }) => getWorkspaceSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspaceSettings>>, TError> }
+}
+
+export type GetWorkspaceSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkspaceSettings>>>
+export type GetWorkspaceSettingsQueryError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>
+
+
+/** @summary Get safe workspace and deployment settings */
+export function useGetWorkspaceSettings<TData = Awaited<ReturnType<typeof getWorkspaceSettings>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWorkspaceSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getWorkspaceSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspaceSettings>>, TError> }
+/** @summary Get safe workspace and deployment settings */
+export function useGetWorkspaceSettings<TData = Awaited<ReturnType<typeof getWorkspaceSettings>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWorkspaceSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getWorkspaceSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspaceSettings>>, TError> }
+/** @summary Get safe workspace and deployment settings */
+export function useGetWorkspaceSettings<TData = Awaited<ReturnType<typeof getWorkspaceSettings>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceSettings>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspaceSettings>>, TError> }
+/** @summary Get safe workspace and deployment settings */
+export function useGetWorkspaceSettings<TData = Awaited<ReturnType<typeof getWorkspaceSettings>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceSettings>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspaceSettings>>, TError> } {
+
+  const queryOptions = getGetWorkspaceSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkspaceSettings>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateWorkspaceSettingsResponse200 = {
+  data: WorkspaceSettings
+  status: 200
+}
+
+export type updateWorkspaceSettingsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateWorkspaceSettingsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateWorkspaceSettingsResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type updateWorkspaceSettingsResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type updateWorkspaceSettingsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type updateWorkspaceSettingsResponseSuccess = (updateWorkspaceSettingsResponse200) & {
+  headers: Headers;
+};
+export type updateWorkspaceSettingsResponseError = (updateWorkspaceSettingsResponse401 | updateWorkspaceSettingsResponse403 | updateWorkspaceSettingsResponse413 | updateWorkspaceSettingsResponse422 | updateWorkspaceSettingsResponse500) & {
+  headers: Headers;
+};
+
+export type updateWorkspaceSettingsResponse = (updateWorkspaceSettingsResponseSuccess | updateWorkspaceSettingsResponseError)
+
+export const getUpdateWorkspaceSettingsUrl = () => {
+
+
+
+
+  return `/v1/workspace/settings`
+}
+
+/**
+ * @summary Update workspace metadata
+ */
+export const updateWorkspaceSettings = async (updateWorkspaceSettingsRequest: UpdateWorkspaceSettingsRequest, options?: Parameters<typeof customInstance>[1]): Promise<updateWorkspaceSettingsResponse> => {
+
+  return customInstance<updateWorkspaceSettingsResponse>(getUpdateWorkspaceSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateWorkspaceSettingsRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateWorkspaceSettingsMutationKey = () => ['updateWorkspaceSettings'] as const;
+
+export const getUpdateWorkspaceSettingsMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWorkspaceSettings>>, TError,UpdateWorkspaceSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateWorkspaceSettings>>, TError,UpdateWorkspaceSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateWorkspaceSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateWorkspaceSettings>>, UpdateWorkspaceSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateWorkspaceSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateWorkspaceSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateWorkspaceSettings>>>
+    export type UpdateWorkspaceSettingsMutationBody = BodyType<UpdateWorkspaceSettingsRequest>
+    export type UpdateWorkspaceSettingsMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>
+    export type UpdateWorkspaceSettingsMutationVariables = {data: BodyType<UpdateWorkspaceSettingsRequest>}
+
+    /** @summary Update workspace metadata */
+export const useUpdateWorkspaceSettings = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | PayloadTooLargeResponse | ValidationErrorResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWorkspaceSettings>>, TError,UpdateWorkspaceSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateWorkspaceSettings>>,
+        TError,
+        UpdateWorkspaceSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateWorkspaceSettingsMutationOptions(options), queryClient);
+    }
+
+export type getObservabilitySummaryResponse200 = {
+  data: OperationalSummary
+  status: 200
+}
+
+export type getObservabilitySummaryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getObservabilitySummaryResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type getObservabilitySummaryResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type getObservabilitySummaryResponse503 = {
+  data: ServiceUnavailableResponse
+  status: 503
+}
+
+export type getObservabilitySummaryResponseSuccess = (getObservabilitySummaryResponse200) & {
+  headers: Headers;
+};
+export type getObservabilitySummaryResponseError = (getObservabilitySummaryResponse401 | getObservabilitySummaryResponse422 | getObservabilitySummaryResponse500 | getObservabilitySummaryResponse503) & {
+  headers: Headers;
+};
+
+export type getObservabilitySummaryResponse = (getObservabilitySummaryResponseSuccess | getObservabilitySummaryResponseError)
+
+export const getGetObservabilitySummaryUrl = (params?: GetObservabilitySummaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/observability/summary?${stringifiedParams}` : `/v1/observability/summary`
+}
+
+/**
+ * @summary Get the role-scoped operational summary
+ */
+export const getObservabilitySummary = async (params?: GetObservabilitySummaryParams, options?: Parameters<typeof customInstance>[1]): Promise<getObservabilitySummaryResponse> => {
+
+  return customInstance<getObservabilitySummaryResponse>(getGetObservabilitySummaryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetObservabilitySummaryQueryKey = (params?: GetObservabilitySummaryParams,) => {
+    const queryKey = [
+    `/v1/observability/summary`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getObservabilitySummary>>, ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>;
+    }
+
+
+export const getGetObservabilitySummaryQueryOptions = <TData = Awaited<ReturnType<typeof getObservabilitySummary>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(params?: GetObservabilitySummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getObservabilitySummary>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetObservabilitySummaryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getObservabilitySummary>>> = ({ signal }) => getObservabilitySummary(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getObservabilitySummary>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getObservabilitySummary>>, TError> }
+}
+
+export type GetObservabilitySummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getObservabilitySummary>>>
+export type GetObservabilitySummaryQueryError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse | ServiceUnavailableResponse>
+
+
+/** @summary Get the role-scoped operational summary */
+export function useGetObservabilitySummary<TData = Awaited<ReturnType<typeof getObservabilitySummary>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(
+ params: undefined |  GetObservabilitySummaryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getObservabilitySummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getObservabilitySummary>>,
+          TError,
+          Awaited<ReturnType<typeof getObservabilitySummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getObservabilitySummary>>, TError> }
+/** @summary Get the role-scoped operational summary */
+export function useGetObservabilitySummary<TData = Awaited<ReturnType<typeof getObservabilitySummary>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(
+ params?: GetObservabilitySummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getObservabilitySummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getObservabilitySummary>>,
+          TError,
+          Awaited<ReturnType<typeof getObservabilitySummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getObservabilitySummary>>, TError> }
+/** @summary Get the role-scoped operational summary */
+export function useGetObservabilitySummary<TData = Awaited<ReturnType<typeof getObservabilitySummary>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(
+ params?: GetObservabilitySummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getObservabilitySummary>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getObservabilitySummary>>, TError> }
+/** @summary Get the role-scoped operational summary */
+export function useGetObservabilitySummary<TData = Awaited<ReturnType<typeof getObservabilitySummary>>, TError = ErrorType<UnauthenticatedResponse | ValidationErrorResponse | InternalServerErrorResponse | ServiceUnavailableResponse>>(
+ params?: GetObservabilitySummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getObservabilitySummary>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getObservabilitySummary>>, TError> } {
+
+  const queryOptions = getGetObservabilitySummaryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getObservabilitySummary>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

@@ -239,14 +239,19 @@ Audit:
 
 - Append-only `audit_events`.
 - Login, logout, invite lifecycle, role/ACL changes, key lifecycle, content
-  mutation, settings changes, authorization denials, and MCP calls.
+  mutation, workspace settings, REST search outcomes, authorization denials, and
+  MCP calls.
 - No update or delete API for audit rows.
 - Access to audit data is restricted to `owner`/`admin`.
+- Search telemetry excludes query text, retrieved content, embeddings, secrets,
+  and authorization headers.
 
 Monitoring:
 
 - Alert on spikes in `401`, `403`, `429`, ingestion failures, and worker lag.
 - Alert on repeated cross-tenant probes.
+- Use the session-only operational summary for bounded ingestion, activity, and
+  worker visibility; partial failures expose stable codes only.
 
 ## 16. Secrets and Key Management
 
@@ -262,8 +267,9 @@ Monitoring:
 
 - Commit lockfiles: `backend/uv.lock`, `frontend/package-lock.json`.
 - Pin MCP SDK and model revisions.
-- Run dependency audits in CI.
-- Run secret scanning in CI.
+- Run `pip-audit`, `npm audit`, Gitleaks, and container scans in CI.
+- Known dependency findings remain release-blocking unless a time-bounded,
+  approved security exception explicitly documents the risk and mitigation.
 - Build container images from pinned bases; run as non-root.
 - Do not accept user-supplied model identifiers in MVP.
 - Model cache is read-only at runtime.

@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { PlaygroundControls } from "@/features/playground/playground-controls"
 import { type SearchFormValues, usePlaygroundForm } from "@/features/playground/playground-form"
 import { RetrievalResultCard } from "@/features/playground/retrieval-result-card"
+import { OperationalStatus } from "@/components/rag/operational-status"
 
 function getStatus(error: unknown): number | undefined {
   if (!error || typeof error !== "object" || !("response" in error)) return undefined
@@ -127,6 +128,7 @@ export function PlaygroundPage() {
           citation and ranking signals.
         </p>
       </header>
+      <OperationalStatus />
 
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Card className="border-border/70">

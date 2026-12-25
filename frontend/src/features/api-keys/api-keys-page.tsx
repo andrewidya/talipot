@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiKeyCreateDialog } from "@/features/api-keys/api-key-create-dialog"
+import { OperationalStatus } from "@/components/rag/operational-status"
 import { queryClient } from "@/lib/query-client"
 
 function canManage(role: Role | undefined): boolean {
@@ -146,6 +147,7 @@ export function ApiKeysPage() {
             Tenant-bound credentials with explicit scopes and ACL labels.
           </p>
         </div>
+        <OperationalStatus />
         <ApiKeyCreateDialog
           labels={aclLabels.map((label) => label.name)}
           onCreated={() => void queryClient.invalidateQueries({ queryKey: ["/v1/api-keys"] })}

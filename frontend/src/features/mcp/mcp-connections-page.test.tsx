@@ -8,6 +8,11 @@ import { McpConnectionsPage } from "./mcp-connections-page"
 vi.mock("@/api/generated", () => ({
   useGetMcpInfo: vi.fn(),
   useGetSession: vi.fn(),
+  useGetObservabilitySummary: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    data: { data: { generated_at: "2026-01-01T00:00:00Z" } },
+  })),
 }))
 
 describe("McpConnectionsPage", () => {

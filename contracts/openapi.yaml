@@ -18,6 +18,8 @@ tags:
     description: One-time workspace invitations.
   - name: workspace
     description: Current workspace information.
+  - name: observability
+    description: Tenant-scoped operational metrics and worker health.
   - name: members
     description: Workspace membership administration.
   - name: acl-labels
@@ -343,6 +345,91 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /v1/workspace/settings:
+    get:
+      tags: [workspace]
+      operationId: getWorkspaceSettings
+      summary: Get safe workspace and deployment settings
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Safe workspace settings.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags: [workspace]
+      operationId: updateWorkspaceSettings
+      summary: Update workspace metadata
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceSettingsRequest'
+      responses:
+        '200':
+          description: Updated workspace settings.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/observability/summary:
+    get:
+      tags: [observability]
+      operationId: getObservabilitySummary
+      summary: Get the role-scoped operational summary
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: window
+          in: query
+          schema:
+            $ref: '#/components/schemas/ObservabilityWindow'
+      responses:
+        '200':
+          description: Current operational summary.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/members:
     get:
       tags: [members]
@@ -484,34 +571,38 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Cursor'
-        - name: actor
-          in: query
-          schema:
-            type: string
-        - name: action
-          in: query
-          schema:
-            type: string
-        - name: result
-          in: query
-          schema:
-            type: string
-        - name: resource_type
-          in: query
-          schema:
-            type: string
-        - name: from
-          in: query
-          schema:
-            type: string
-            format: date-time
-        - name: to
-          in: query
-          schema:
-            type: string
-            format: date-time
+         - $ref: '#/components/parameters/Limit'
+         - $ref: '#/components/parameters/Cursor'
+         - name: actor
+           in: query
+           schema:
+             type: string
+             maxLength: 255
+         - name: action
+           in: query
+           schema:
+             type: string
+             maxLength: 120
+         - name: result
+           in: query
+           schema:
+             type: string
+             maxLength: 32
+         - name: resource_type
+           in: query
+           schema:
+             type: string
+             maxLength: 80
+         - name: from
+           in: query
+           schema:
+             type: string
+             format: date-time
+         - name: to
+           in: query
+           schema:
+             type: string
+             format: date-time
       responses:
         '200':
           description: Audit events.
@@ -1156,6 +1247,7 @@ components:
       in: query
       schema:
         type: string
+        maxLength: 512
   responses:
     Unauthenticated:
       description: Missing or invalid credentials.
@@ -1348,6 +1440,197 @@ components:
           type: string
         slug:
           type: string
+    WorkspaceDeploymentSettings:
+      type: object
+      required:
+        [embedding_model, embedding_revision, embedding_dimension,
+         worker_concurrency, upload_max_bytes, parser_max_bytes,
+         ingestion_max_attempts, retrieval_rate_limit_attempts,
+         retrieval_rate_limit_window_seconds]
+      additionalProperties: false
+      properties:
+        embedding_model:
+          type: string
+          maxLength: 128
+        embedding_revision:
+          type: string
+          maxLength: 128
+        embedding_dimension:
+          type: integer
+          minimum: 1
+        worker_concurrency:
+          type: integer
+          minimum: 1
+          maximum: 16
+        upload_max_bytes:
+          type: integer
+          minimum: 1
+        parser_max_bytes:
+          type: integer
+          minimum: 1
+        ingestion_max_attempts:
+          type: integer
+          minimum: 1
+          maximum: 10
+        retrieval_rate_limit_attempts:
+          type: integer
+          minimum: 1
+        retrieval_rate_limit_window_seconds:
+          type: integer
+          minimum: 1
+    WorkspaceSettings:
+      type: object
+      required: [id, name, slug, deployment]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          maxLength: 120
+        deployment:
+          $ref: '#/components/schemas/WorkspaceDeploymentSettings'
+    UpdateWorkspaceSettingsRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ObservabilityWindow:
+      type: string
+      enum: [1h, 24h, 7d, 30d]
+      default: 24h
+    SummarySection:
+      type: object
+      required: [available]
+      additionalProperties: false
+      properties:
+        available:
+          type: boolean
+        error_code:
+          type: [string, 'null']
+          maxLength: 64
+    OperationalSnapshot:
+      allOf:
+        - $ref: '#/components/schemas/SummarySection'
+        - type: object
+          additionalProperties: false
+          properties:
+            members_count:
+              type: [integer, 'null']
+              minimum: 0
+            collections_count:
+              type: [integer, 'null']
+              minimum: 0
+            documents_count:
+              type: [integer, 'null']
+              minimum: 0
+            documents_by_status:
+              type: object
+              additionalProperties: false
+              properties:
+                queued: {type: integer, minimum: 0}
+                processing: {type: integer, minimum: 0}
+                ready: {type: integer, minimum: 0}
+                failed: {type: integer, minimum: 0}
+            chunks_count:
+              type: [integer, 'null']
+              minimum: 0
+            active_api_keys_count:
+              type: [integer, 'null']
+              minimum: 0
+    OperationalIngestion:
+      allOf:
+        - $ref: '#/components/schemas/SummarySection'
+        - type: object
+          additionalProperties: false
+          properties:
+            queued_count: {type: [integer, 'null'], minimum: 0}
+            processing_count: {type: [integer, 'null'], minimum: 0}
+            ready_count: {type: [integer, 'null'], minimum: 0}
+            failed_count: {type: [integer, 'null'], minimum: 0}
+            retrying_count: {type: [integer, 'null'], minimum: 0}
+            oldest_queued_at:
+              type: [string, 'null']
+              format: date-time
+            oldest_queued_age_seconds:
+              type: [number, 'null']
+              minimum: 0
+    OperationalActivity:
+      allOf:
+        - $ref: '#/components/schemas/SummarySection'
+        - type: object
+          additionalProperties: false
+          properties:
+            search_count: {type: [integer, 'null'], minimum: 0}
+            search_failure_count: {type: [integer, 'null'], minimum: 0}
+            mcp_search_count: {type: [integer, 'null'], minimum: 0}
+            average_latency_ms: {type: [number, 'null'], minimum: 0}
+    WorkerStatus:
+      type: object
+      required: [worker_id, status, started_at, last_heartbeat_at, capacity, stale]
+      additionalProperties: false
+      properties:
+        worker_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [starting, ready, stopping, stopped]
+        started_at:
+          type: string
+          format: date-time
+        last_heartbeat_at:
+          type: string
+          format: date-time
+        stopped_at:
+          type: [string, 'null']
+          format: date-time
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 128
+        stale:
+          type: boolean
+    OperationalWorkers:
+      allOf:
+        - $ref: '#/components/schemas/SummarySection'
+        - type: object
+          additionalProperties: false
+          properties:
+            workers:
+              type: array
+              maxItems: 100
+              items:
+                $ref: '#/components/schemas/WorkerStatus'
+    OperationalSummary:
+      type: object
+      required: [generated_at, role, window, snapshot, ingestion, activity, workers]
+      additionalProperties: false
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        role:
+          $ref: '#/components/schemas/Role'
+        window:
+          $ref: '#/components/schemas/ObservabilityWindow'
+        snapshot:
+          $ref: '#/components/schemas/OperationalSnapshot'
+        ingestion:
+          $ref: '#/components/schemas/OperationalIngestion'
+        activity:
+          $ref: '#/components/schemas/OperationalActivity'
+        workers:
+          $ref: '#/components/schemas/OperationalWorkers'
     Role:
       type: string
       enum: [owner, admin, editor, viewer]

@@ -131,6 +131,49 @@ def test_lease_heartbeat_renews_until_stopped(monkeypatch) -> None:
     assert not lease_lost.is_set()
 
 
+def test_worker_heartbeat_logs_session_creation_failure_and_retries(
+    caplog, monkeypatch
+) -> None:
+    class WaitSequence:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def wait(self, _interval: float) -> bool:
+            self.calls += 1
+            return self.calls > 2
+
+    calls = 0
+    sessions = []
+
+    def failing_session_factory():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("database unavailable")
+        session = FakeSession()
+        sessions.append(session)
+        return session
+
+    worker = IngestionWorker(
+        settings=SimpleNamespace(
+            worker_concurrency=1,
+            worker_heartbeat_interval_seconds=1,
+        ),
+        session_factory=failing_session_factory,
+        storage=object(),
+    )
+    worker.worker_id = uuid4()
+    worker._heartbeat_stop = WaitSequence()
+    monkeypatch.setattr(worker_main, "refresh_worker", lambda *_args, **_kwargs: True)
+
+    with caplog.at_level("WARNING", logger="talipot.worker"):
+        worker._heartbeat_loop()
+
+    assert calls == 2
+    assert "worker heartbeat refresh failed" in caplog.text
+    assert sessions[0].closed is True
+
+
 def test_run_forever_starts_configured_worker_loops() -> None:
     started: list[bool] = []
     worker = IngestionWorker(

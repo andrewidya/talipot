@@ -16,14 +16,14 @@ router = APIRouter(prefix="/audit-events", tags=["audit"])
 @router.get("", response_model=AuditEventList)
 def list_endpoint(
     request: Request,
-    actor: str | None = None,
-    action: str | None = None,
-    result: str | None = None,
-    resource_type: str | None = None,
+    actor: str | None = Query(None, max_length=255),
+    action: str | None = Query(None, max_length=120),
+    result: str | None = Query(None, max_length=32),
+    resource_type: str | None = Query(None, max_length=80),
     start: datetime | None = Query(None, alias="from"),
     end: datetime | None = Query(None, alias="to"),
-    limit: int = 20,
-    cursor: str | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    cursor: str | None = Query(None, max_length=512),
     authenticated: AuthenticatedSession = Depends(get_current_session),
     db: Session = Depends(get_db),
 ) -> AuditEventList:

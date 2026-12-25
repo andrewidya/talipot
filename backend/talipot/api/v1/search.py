@@ -54,6 +54,8 @@ def search_endpoint(
     db: Session = Depends(get_db),
 ) -> SearchResponse:
     principal = authenticated.principal
+    request.state.authenticated = authenticated
+    request.state.db = db
     require_effective_read(principal)
     search_identity = (
         f"key:{principal.api_key_id}"
@@ -114,6 +116,8 @@ def search_endpoint(
             503,
         ) from error
 
+    request.state.result_count = len(results)
+    request.state.rerank_applied = rerank_applied
     return SearchResponse(
         results=[
             SearchResult(

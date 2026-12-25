@@ -7,8 +7,9 @@ It provides document ingestion, indexing, scoped retrieval, citations, access
 control, and observability. Answer generation and chat orchestration are outside
 the product boundary.
 
-> Status: Pre-MVP. Phases 1 through 5 are complete, covering authentication,
-> content foundation, document ingestion, retrieval core, API keys, and MCP access.
+> Status: Pre-MVP. Phases 1 through 6 are complete, covering authentication,
+> content foundation, ingestion, retrieval, API keys, MCP access, and the admin
+> console. MVP hardening and the final security gate remain.
 
 ## Current Status
 
@@ -44,15 +45,22 @@ Implemented:
 - Environment-configured stdio MCP proxy via `python -m talipot.mcp.stdio`
 - API Keys and MCP Connections admin pages with generated API hooks and safe snippets
 - API-key lifecycle, authorization-denial, and MCP audit events
+- Role-scoped operational dashboard with ingestion, activity, queue, and worker metrics
+- Persisted worker heartbeats with stale-worker detection
+- Audit Log page with bounded tenant-scoped filters, cursor pagination, and redacted metadata
+- Workspace Settings page with safe deployment values, CSRF-protected updates, and audit events
+- Cross-page operational freshness and partial-unavailable states
+- REST search success/failure telemetry without query or retrieved-content storage
 
 Next planned for the MVP:
 
-- Admin console and observability improvements
-- End-to-end and performance hardening
+- End-to-end, performance, and release hardening
+- Dependency, secret, container, and production security gates
 
-See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence and
-the archived Phase 5 change at
-`openspec/changes/archive/2026-12-24-phase-5-api-keys-mcp/`.
+See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence.
+Phase 5 is archived at
+`openspec/changes/archive/2026-12-24-phase-5-api-keys-mcp/`, and Phase 6 is archived at
+`openspec/changes/archive/2026-12-25-phase-6-admin-console/`.
 
 ## Product Scope
 

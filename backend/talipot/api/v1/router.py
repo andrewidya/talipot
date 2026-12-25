@@ -10,6 +10,7 @@ from talipot.api.v1 import (
     invitations,
     mcp_info,
     members,
+    observability,
     search,
     workspace,
 )
@@ -22,6 +23,7 @@ content_router = APIRouter()
 router.include_router(auth.router)
 router.include_router(invitations.router)
 router.include_router(workspace.router)
+router.include_router(observability.router)
 router.include_router(members.router)
 router.include_router(acl_labels.router)
 router.include_router(audit.router)

@@ -44,6 +44,21 @@ _BOUNDED_AUDIT_METADATA_KEYS = {
     "document.ingestion_ready": {"attempt_count", "failure_code"},
     "document.ingestion_retry": {"attempt_count", "failure_code"},
     "document.ingestion_failed": {"attempt_count", "failure_code"},
+    "search.completed": {
+        "result_count",
+        "latency_ms",
+        "rerank_applied",
+        "http_status",
+    },
+    "search.failed": {
+        "result_count",
+        "latency_ms",
+        "rerank_applied",
+        "http_status",
+        "error_code",
+    },
+    "workspace.settings.updated": {"changed_fields"},
+    "workspace.settings.denied": {"code"},
 }
 
 
@@ -67,17 +82,37 @@ def _bounded_audit_metadata(action: str, metadata: dict[str, Any]) -> dict[str, 
 
     bounded: dict[str, Any] = {}
     for key in allowed_keys:
-        value = metadata.get(key)
-        if key == "count" or key == "attempt_count":
-            if (
-                isinstance(value, int)
-                and not isinstance(value, bool)
-                and 0 <= value <= 100_000
-            ):
-                bounded[key] = value
-        elif key == "failure_code" and isinstance(value, str) and 0 < len(value) <= 64:
-            bounded[key] = value
+        bounded_value = _bounded_audit_value(key, metadata.get(key))
+        if bounded_value is not None:
+            bounded[key] = bounded_value
     return bounded
+
+
+def _bounded_audit_value(key: str, value: Any) -> Any:
+    if key in {"count", "attempt_count"}:
+        return (
+            value
+            if isinstance(value, int)
+            and not isinstance(value, bool)
+            and 0 <= value <= 100_000
+            else None
+        )
+    if key in {"failure_code", "error_code", "code"}:
+        return value if isinstance(value, str) and 0 < len(value) <= 64 else None
+    if key == "changed_fields" and isinstance(value, list):
+        fields = [
+            field for field in value if isinstance(field, str) and 0 < len(field) <= 80
+        ]
+        return fields if len(fields) <= 20 else None
+    if key == "rerank_applied":
+        return value if isinstance(value, bool) else None
+    if key == "http_status":
+        return value if isinstance(value, int) and 100 <= value <= 599 else None
+    if key == "latency_ms":
+        return (
+            value if isinstance(value, (int, float)) and 0 <= value <= 600_000 else None
+        )
+    return None
 
 
 def record_event(
@@ -161,6 +196,78 @@ def list_events(
     end: datetime | None = None,
 ) -> tuple[list[AuditEvent], str | None]:
     require_role(principal, "owner", "admin")
+    _validate_audit_filters(
+        cursor=cursor,
+        actor=actor,
+        action=action,
+        result=result,
+        resource_type=resource_type,
+        start=start,
+        end=end,
+    )
+    conditions = _audit_conditions(
+        principal=principal,
+        cursor=cursor,
+        actor=actor,
+        action=action,
+        result=result,
+        resource_type=resource_type,
+        start=start,
+        end=end,
+    )
+    events = list(
+        db.scalars(
+            select(AuditEvent)
+            .where(*conditions)
+            .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+            .limit(min(max(limit, 1), 100) + 1)
+        ).all()
+    )
+    page_size = min(max(limit, 1), 100)
+    next_cursor = None
+    if len(events) > page_size:
+        events = events[:page_size]
+        next_cursor = _encode_cursor(events[-1])
+    return events, next_cursor
+
+
+def _validate_audit_filters(
+    *,
+    cursor: str | None,
+    actor: str | None,
+    action: str | None,
+    result: str | None,
+    resource_type: str | None,
+    start: datetime | None,
+    end: datetime | None,
+) -> None:
+    if cursor and len(cursor) > 512:
+        raise AppError("validation_error", "The audit cursor is too long.", 422)
+    for field_name, field_value, maximum in (
+        ("actor", actor, 255),
+        ("action", action, 120),
+        ("result", result, 32),
+        ("resource_type", resource_type, 80),
+    ):
+        if field_value is not None and len(field_value) > maximum:
+            raise AppError(
+                "validation_error", f"The {field_name} filter is too long.", 422
+            )
+    if start and end and start > end:
+        raise AppError("validation_error", "The audit date range is invalid.", 422)
+
+
+def _audit_conditions(
+    *,
+    principal: Principal,
+    cursor: str | None,
+    actor: str | None,
+    action: str | None,
+    result: str | None,
+    resource_type: str | None,
+    start: datetime | None,
+    end: datetime | None,
+) -> list[Any]:
     conditions = [AuditEvent.tenant_id == principal.tenant_id]
     if actor:
         conditions.append(AuditEvent.actor_id == actor)
@@ -183,16 +290,4 @@ def list_events(
             )
         )
 
-    events = list(
-        db.scalars(
-            select(AuditEvent)
-            .where(*conditions)
-            .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
-            .limit(min(max(limit, 1), 100) + 1)
-        ).all()
-    )
-    next_cursor = None
-    if len(events) > min(max(limit, 1), 100):
-        events = events[: min(max(limit, 1), 100)]
-        next_cursor = _encode_cursor(events[-1])
-    return events, next_cursor
+    return conditions

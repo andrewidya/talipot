@@ -12,6 +12,7 @@ from talipot.models.rate_limit_bucket import RateLimitBucket
 from talipot.models.session import SessionRecord
 from talipot.models.tenant import Tenant
 from talipot.models.user import User
+from talipot.models.worker_heartbeat import WorkerHeartbeat
 
 __all__ = [
     "AclLabel",
@@ -28,4 +29,5 @@ __all__ = [
     "SessionRecord",
     "Tenant",
     "User",
+    "WorkerHeartbeat",
 ]

@@ -15,6 +15,11 @@ vi.mock("@/api/generated", () => ({
   useCreateCollection: vi.fn(),
   useDeleteCollection: vi.fn(),
   useGetSession: vi.fn(),
+  useGetObservabilitySummary: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    data: { data: { generated_at: "2026-01-01T00:00:00Z" } },
+  })),
   useListCollections: vi.fn(),
   useUpdateCollection: vi.fn(),
 }))
