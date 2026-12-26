@@ -23,7 +23,7 @@
 
 - [x] 2.1 Run contract generation and confirm no contract or generated-file
   changes are required: `make generate`.
-- [ ] 2.2 Run repository lint and tests and record the results: `make lint &&
+- [x] 2.2 Run repository lint and tests and record the results: `make lint &&
   make test`.
 - [x] 2.3 Run migration and dependency/security checks required by the
   repository and record their results: `cd backend && uv run alembic check`,
