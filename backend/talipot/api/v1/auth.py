@@ -22,7 +22,7 @@ from talipot.schemas.generated.models import (
     WorkspaceSummary,
 )
 from talipot.services.audit import record_event
-from talipot.services.auth import AuthenticatedSession, login, logout, refresh_csrf
+from talipot.services.auth import AuthenticatedSession, get_csrf_token, login, logout
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
@@ -159,8 +159,5 @@ def session_endpoint(
 @router.get("/csrf", response_model=CsrfResponse)
 def csrf_endpoint(
     authenticated: AuthenticatedSession = Depends(get_current_session),
-    db: Session = Depends(get_db),
 ) -> CsrfResponse:
-    token = refresh_csrf(db, authenticated)
-    db.commit()
-    return CsrfResponse(csrf_token=token)
+    return CsrfResponse(csrf_token=get_csrf_token(authenticated))

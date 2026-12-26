@@ -81,7 +81,8 @@ def test_contract_marks_sensitive_responses_non_cacheable() -> None:
     contract = yaml.safe_load(CONTRACT_PATH.read_text())
 
     session_response = contract["paths"]["/v1/auth/session"]["get"]["responses"]["200"]
-    csrf_response = contract["paths"]["/v1/auth/csrf"]["get"]["responses"]["200"]
+    csrf_operation = contract["paths"]["/v1/auth/csrf"]["get"]
+    csrf_response = csrf_operation["responses"]["200"]
     invitation_response = contract["paths"]["/v1/invitations/{identifier}"]["get"][
         "responses"
     ]["200"]
@@ -91,6 +92,10 @@ def test_contract_marks_sensitive_responses_non_cacheable() -> None:
 
     assert session_response["headers"]["Cache-Control"]["schema"]["const"] == "no-store"
     assert csrf_response["headers"]["Cache-Control"]["schema"]["const"] == "no-store"
+    assert csrf_operation["security"] == [{"sessionCookie": []}]
+    assert "same token" in csrf_operation["description"]
+    assert "SESSION_SECRET" in csrf_operation["description"]
+    assert "does not revoke the session" in csrf_operation["description"]
     assert invitation_response["headers"]["Cache-Control"]["$ref"].endswith("NoStore")
     assert invitation_response["headers"]["Referrer-Policy"]["$ref"].endswith(
         "ReferrerPolicy"

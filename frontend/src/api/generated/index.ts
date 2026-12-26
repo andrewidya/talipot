@@ -1803,7 +1803,8 @@ export const getGetCsrfTokenUrl = () => {
 }
 
 /**
- * @summary Issue a CSRF token for the current session
+ * Returns the session-bound CSRF token for in-memory client use. Repeated reads during the same active session return the same token while the server SESSION_SECRET remains unchanged. A deployment-level SESSION_SECRET rotation may change subsequently fetched tokens, but does not revoke the session. The response is not cacheable.
+ * @summary Return the stable CSRF token for the current session
  */
 export const getCsrfToken = async ( options?: Parameters<typeof customInstance>[1]): Promise<getCsrfTokenResponse> => {
 
@@ -1850,7 +1851,10 @@ export type GetCsrfTokenQueryResult = NonNullable<Awaited<ReturnType<typeof getC
 export type GetCsrfTokenQueryError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>
 
 
-/** @summary Issue a CSRF token for the current session */
+/**
+ * Returns the session-bound CSRF token for in-memory client use. Repeated reads during the same active session return the same token while the server SESSION_SECRET remains unchanged. A deployment-level SESSION_SECRET rotation may change subsequently fetched tokens, but does not revoke the session. The response is not cacheable.
+ * @summary Return the stable CSRF token for the current session
+ */
 export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -1861,7 +1865,10 @@ export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>
       >, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCsrfToken>>, TError> }
-/** @summary Issue a CSRF token for the current session */
+/**
+ * Returns the session-bound CSRF token for in-memory client use. Repeated reads during the same active session return the same token while the server SESSION_SECRET remains unchanged. A deployment-level SESSION_SECRET rotation may change subsequently fetched tokens, but does not revoke the session. The response is not cacheable.
+ * @summary Return the stable CSRF token for the current session
+ */
 export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1872,12 +1879,18 @@ export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>
       >, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCsrfToken>>, TError> }
-/** @summary Issue a CSRF token for the current session */
+/**
+ * Returns the session-bound CSRF token for in-memory client use. Repeated reads during the same active session return the same token while the server SESSION_SECRET remains unchanged. A deployment-level SESSION_SECRET rotation may change subsequently fetched tokens, but does not revoke the session. The response is not cacheable.
+ * @summary Return the stable CSRF token for the current session
+ */
 export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCsrfToken>>, TError> }
-/** @summary Issue a CSRF token for the current session */
+/**
+ * Returns the session-bound CSRF token for in-memory client use. Repeated reads during the same active session return the same token while the server SESSION_SECRET remains unchanged. A deployment-level SESSION_SECRET rotation may change subsequently fetched tokens, but does not revoke the session. The response is not cacheable.
+ * @summary Return the stable CSRF token for the current session
+ */
 export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>, TError = ErrorType<UnauthenticatedResponse | InternalServerErrorResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient

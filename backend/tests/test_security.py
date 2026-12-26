@@ -3,10 +3,12 @@ from talipot.core.errors import AppError
 from talipot.core.rate_limit import DatabaseRateLimiter, LoginRateLimiter
 from talipot.core.request_id import resolve_request_id
 from talipot.core.security import (
+    derive_csrf_token,
     generate_secret,
     hash_password,
     hash_secret,
     normalize_email,
+    secrets_equal,
     verify_password,
 )
 from talipot.db.session import SessionLocal
@@ -26,6 +28,21 @@ def test_secrets_are_random_and_hashed() -> None:
 
     assert first != second
     assert hash_secret(first) != first
+
+
+def test_csrf_derivation_is_deterministic_and_session_bound() -> None:
+    session_secret = "server-secret" * 4
+    first_hash = hash_secret("first-session-cookie")
+    second_hash = hash_secret("second-session-cookie")
+
+    first_token = derive_csrf_token(first_hash, session_secret)
+
+    assert first_token == derive_csrf_token(first_hash, session_secret)
+    assert first_token != derive_csrf_token(second_hash, session_secret)
+    assert first_token != derive_csrf_token(first_hash, session_secret + "changed")
+    assert secrets_equal(first_token, derive_csrf_token(first_hash, session_secret))
+    tampered_token = first_token[:-1] + ("0" if first_token[-1] != "0" else "1")
+    assert not secrets_equal(first_token, tampered_token)
 
 
 def test_email_normalization_and_rate_limit() -> None:

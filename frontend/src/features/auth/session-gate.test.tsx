@@ -64,4 +64,64 @@ describe("SessionGate", () => {
 
     expect(screen.getByText("Workspace unavailable")).toBeInTheDocument()
   })
+
+  it("renders children only after the session-bound token is loaded", () => {
+    getSessionMock.mockReturnValue({
+      isPending: false,
+      isSuccess: true,
+      isError: false,
+    } as ReturnType<typeof useGetSession>)
+    getCsrfTokenMock.mockReturnValue({
+      isPending: false,
+      isFetching: false,
+      isSuccess: true,
+      data: { data: { csrf_token: "stable-token" } },
+    } as ReturnType<typeof useGetCsrfToken>)
+
+    renderGate()
+
+    expect(screen.getByText("member content")).toBeInTheDocument()
+  })
+
+  it("keeps the session available when the same token is fetched again", () => {
+    getSessionMock.mockReturnValue({
+      isPending: false,
+      isSuccess: true,
+      isError: false,
+    } as ReturnType<typeof useGetSession>)
+    getCsrfTokenMock.mockReturnValue({
+      isPending: false,
+      isFetching: false,
+      isSuccess: true,
+      data: { data: { csrf_token: "stable-token" } },
+    } as ReturnType<typeof useGetCsrfToken>)
+
+    const view = renderGate()
+    view.rerender(
+      <MemoryRouter initialEntries={["/members"]}>
+        <Routes>
+          <Route path="/members" element={<SessionGate>member content</SessionGate>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText("member content")).toBeInTheDocument()
+  })
+
+  it("renders a security error when CSRF issuance fails", () => {
+    getSessionMock.mockReturnValue({
+      isPending: false,
+      isSuccess: true,
+      isError: false,
+    } as ReturnType<typeof useGetSession>)
+    getCsrfTokenMock.mockReturnValue({
+      isPending: false,
+      isFetching: false,
+      isError: true,
+    } as ReturnType<typeof useGetCsrfToken>)
+
+    renderGate()
+
+    expect(screen.getByText("Security token unavailable")).toBeInTheDocument()
+  })
 })

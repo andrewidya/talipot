@@ -11,6 +11,7 @@ from talipot.core.errors import AppError
 from talipot.core.rate_limit import LoginRateLimiter
 from talipot.core.rbac import Principal
 from talipot.core.security import (
+    derive_csrf_token,
     generate_secret,
     hash_password,
     hash_secret,
@@ -172,7 +173,11 @@ def create_session(
         except ValueError:
             normalized_ip = None
     session_token = generate_secret()
-    csrf_token = generate_secret()
+    session_token_hash = hash_secret(session_token)
+    csrf_token = derive_csrf_token(
+        session_token_hash,
+        settings.session_secret.get_secret_value(),
+    )
     session = SessionRecord(
         user_id=user.id,
         tenant_id=tenant.id,
@@ -267,11 +272,12 @@ def get_authenticated_api_key(
     return AuthenticatedApiKey(credentials=credentials, tenant=tenant)
 
 
-def refresh_csrf(db: Session, authenticated: AuthenticatedSession) -> str:
-    token = generate_secret()
-    authenticated.session.csrf_hash = hash_secret(token)
-    db.flush()
-    return token
+def get_csrf_token(authenticated: AuthenticatedSession) -> str:
+    settings = get_settings()
+    return derive_csrf_token(
+        authenticated.session.token_hash,
+        settings.session_secret.get_secret_value(),
+    )
 
 
 def logout(db: Session, authenticated: AuthenticatedSession) -> None:

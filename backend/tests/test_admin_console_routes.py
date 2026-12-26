@@ -24,7 +24,10 @@ def _session_auth(
         slug="acme",
     )
     return AuthenticatedSession(
-        session=SimpleNamespace(csrf_hash=hash_secret(csrf_token)),
+        session=SimpleNamespace(
+            token_hash=hash_secret("test-session-cookie"),
+            csrf_hash=hash_secret(csrf_token),
+        ),
         user=SimpleNamespace(id=uuid4()),
         tenant=current_tenant,
         membership=SimpleNamespace(role=role, acl_roles=["public"]),

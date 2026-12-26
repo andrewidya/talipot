@@ -154,7 +154,12 @@ paths:
     get:
       tags: [auth]
       operationId: getCsrfToken
-      summary: Issue a CSRF token for the current session
+      summary: Return the stable CSRF token for the current session
+      description: Returns the session-bound CSRF token for in-memory client use.
+        Repeated reads during the same active session return the same token while
+        the server SESSION_SECRET remains unchanged. A deployment-level
+        SESSION_SECRET rotation may change subsequently fetched tokens, but does
+        not revoke the session. The response is not cacheable.
       security:
         - sessionCookie: []
       responses:

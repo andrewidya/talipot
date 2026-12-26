@@ -7,7 +7,7 @@ from talipot.core.config import get_settings
 from talipot.core.errors import AppError
 from talipot.core.rate_limit import DatabaseRateLimiter
 from talipot.core.rbac import Principal
-from talipot.core.security import hash_secret, secrets_equal
+from talipot.core.security import derive_csrf_token, hash_secret, secrets_equal
 from talipot.db.session import SessionLocal, get_db
 from talipot.services.auth import (
     AuthenticatedApiKey,
@@ -115,8 +115,14 @@ def _validate_csrf(
     if origin not in settings.cors_origin_list:
         raise AppError("forbidden", "A valid request origin is required.", 403)
     token = request.headers.get("X-CSRF-Token")
-    if not token or not secrets_equal(
+    expected_token = derive_csrf_token(
+        authenticated.session.token_hash,
+        settings.session_secret.get_secret_value(),
+    )
+    is_derived_token = bool(token) and secrets_equal(token, expected_token)
+    is_legacy_token = bool(token) and secrets_equal(
         hash_secret(token), authenticated.session.csrf_hash
-    ):
+    )
+    if not is_derived_token and not is_legacy_token:
         raise AppError("forbidden", "A valid CSRF token is required.", 403)
     return authenticated

@@ -1,7 +1,61 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { queryClient } from "./query-client"
-import { clearSessionState, shouldHandleSessionExpiry, validateApiBaseUrl } from "./api-client"
+
+type HeaderBag = {
+  set: ReturnType<typeof vi.fn>
+}
+
+type RequestInterceptor = (config: { headers: HeaderBag; method?: string }) => {
+  headers: HeaderBag
+}
+
+const axiosMocks = vi.hoisted(() => {
+  let requestInterceptor: RequestInterceptor | undefined
+  let lastHeaders: HeaderBag | undefined
+
+  const request = vi.fn(async (config: { headers?: Record<string, string>; method?: string }) => {
+    const headers: HeaderBag = { set: vi.fn() }
+    lastHeaders = headers
+    const configured = requestInterceptor?.({ ...config, headers }) ?? { headers }
+    return { data: {}, status: 200, headers: {}, config: configured }
+  })
+
+  return {
+    request,
+    getLastHeaders: () => lastHeaders,
+    setRequestInterceptor: (
+      interceptor: (config: { headers: HeaderBag; method?: string }) => {
+        headers: HeaderBag
+      },
+    ) => {
+      requestInterceptor = interceptor
+    },
+  }
+})
+
+vi.mock("axios", () => ({
+  default: {
+    create: () => ({
+      request: axiosMocks.request,
+      interceptors: {
+        request: {
+          use: (interceptor: RequestInterceptor) => axiosMocks.setRequestInterceptor(interceptor),
+        },
+        response: { use: vi.fn() },
+      },
+    }),
+  },
+}))
+
+const {
+  clearCsrfToken,
+  clearSessionState,
+  customInstance,
+  setCsrfToken,
+  shouldHandleSessionExpiry,
+  validateApiBaseUrl,
+} = await import("./api-client")
 
 describe("API client security", () => {
   it("rejects missing or untrusted production API configuration", () => {
@@ -28,5 +82,18 @@ describe("API client security", () => {
     queryClient.setQueryData(["/v1/members"], { tenant: "old" })
     clearSessionState()
     expect(queryClient.getQueryData(["/v1/members"])).toBeUndefined()
+  })
+
+  it("injects the in-memory CSRF token only into unsafe requests", async () => {
+    setCsrfToken("stable-token")
+
+    await customInstance("/v1/workspace/settings", { method: "PATCH" })
+    expect(axiosMocks.getLastHeaders()?.set).toHaveBeenCalledWith("X-CSRF-Token", "stable-token")
+
+    axiosMocks.getLastHeaders()?.set.mockClear()
+    await customInstance("/v1/auth/session", { method: "GET" })
+    expect(axiosMocks.getLastHeaders()?.set).not.toHaveBeenCalled()
+
+    clearCsrfToken()
   })
 })
