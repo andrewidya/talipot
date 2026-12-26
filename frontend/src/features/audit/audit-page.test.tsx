@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { useListAuditEvents } from "@/api/generated"
 import { AuditPage } from "./audit-page"
+import { AUDIT_ACTION_OPTIONS } from "./audit-filter-options"
 
 vi.mock("@/api/generated", () => ({ useListAuditEvents: vi.fn() }))
 
@@ -20,7 +22,8 @@ describe("AuditPage", () => {
     expect(screen.getByRole("button", { name: /refresh/i })).toBeInTheDocument()
   })
 
-  it("preserves filters while requesting the next cursor", () => {
+  it("preserves filters while requesting the next cursor", async () => {
+    const user = userEvent.setup()
     vi.mocked(useListAuditEvents).mockReturnValue({
       isPending: false,
       isError: false,
@@ -44,16 +47,126 @@ describe("AuditPage", () => {
     } as never)
 
     render(<AuditPage />)
-    fireEvent.change(screen.getByLabelText("Filter action"), {
-      target: { value: "search.completed" },
+    const actionInput = screen.getByRole("combobox", { name: "Filter action" })
+    await user.click(actionInput)
+    await user.type(actionInput, "search.completed")
+    await user.click(await screen.findByRole("option", { name: "search.completed" }))
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+
+    await waitFor(() =>
+      expect(vi.mocked(useListAuditEvents)).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          action: "search.completed",
+          cursor: "cursor-2",
+        }),
+        expect.anything(),
+      ),
+    )
+  })
+
+  it("filters by a selected result and clears it with All", async () => {
+    const user = userEvent.setup()
+    vi.mocked(useListAuditEvents).mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [], next_cursor: null } },
+    } as never)
+
+    render(<AuditPage />)
+
+    await user.click(screen.getByRole("combobox", { name: "Filter result" }))
+    expect(
+      await screen
+        .findAllByRole("option")
+        .then((options) => options.map((option) => option.textContent)),
+    ).toEqual(["All", "ok", "denied", "failed", "error"])
+    await user.click(await screen.findByRole("option", { name: "denied" }))
+
+    await waitFor(() =>
+      expect(vi.mocked(useListAuditEvents)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ result: "denied", cursor: undefined }),
+        expect.anything(),
+      ),
+    )
+
+    await user.click(screen.getByRole("combobox", { name: "Filter result" }))
+    await user.click(await screen.findByRole("option", { name: "All" }))
+
+    await waitFor(() =>
+      expect(vi.mocked(useListAuditEvents)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ result: undefined }),
+        expect.anything(),
+      ),
+    )
+  })
+
+  it("searches and selects a complete action from the catalog", async () => {
+    const user = userEvent.setup()
+    vi.mocked(useListAuditEvents).mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [], next_cursor: null } },
+    } as never)
+
+    render(<AuditPage />)
+
+    const actionInput = screen.getByRole("combobox", { name: "Filter action" })
+    await user.click(actionInput)
+    await user.type(actionInput, "search.")
+
+    await user.click(await screen.findByRole("option", { name: "search.completed" }))
+
+    await waitFor(() =>
+      expect(vi.mocked(useListAuditEvents)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: "search.completed" }),
+        expect.anything(),
+      ),
+    )
+  })
+
+  it("does not submit an action fragment and exposes the complete catalog", async () => {
+    const user = userEvent.setup()
+    vi.mocked(useListAuditEvents).mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [], next_cursor: null } },
+    } as never)
+
+    render(<AuditPage />)
+
+    const actionInput = screen.getByRole("combobox", { name: "Filter action" })
+    await user.click(actionInput)
+    await user.type(actionInput, "not-an-action")
+
+    expect(await screen.findByText("No actions match.")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(vi.mocked(useListAuditEvents)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: undefined }),
+        expect.anything(),
+      ),
+    )
+
+    await user.clear(actionInput)
+    await user.keyboard("{ArrowDown}")
+
+    const listbox = await screen.findByRole("listbox")
+    expect(within(listbox).getAllByRole("option")).toHaveLength(AUDIT_ACTION_OPTIONS.length)
+  })
+
+  it("keeps Actor ID exact-match behavior", () => {
+    vi.mocked(useListAuditEvents).mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [], next_cursor: null } },
+    } as never)
+
+    render(<AuditPage />)
+    fireEvent.change(screen.getByLabelText("Filter actor"), {
+      target: { value: "actor-123" },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }))
 
     expect(vi.mocked(useListAuditEvents)).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        action: "search.completed",
-        cursor: "cursor-2",
-      }),
+      expect.objectContaining({ actor: "actor-123" }),
       expect.anything(),
     )
   })
