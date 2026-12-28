@@ -78,10 +78,10 @@ embeddings, secrets, storage paths, or raw authorization data.
 
 The operational summary SHALL report bounded queue health for the current tenant
 to owners and admins, including queued, processing, ready, failed, derived
-retrying, and oldest queued-job information when available. Editors and viewers
-MAY receive only ACL-visible document counts grouped by persisted ingestion
-status. Persisted ingestion states remain `queued`, `processing`, `ready`, and
-`failed`.
+retrying, oldest queued-job information, and pending or failed raw-object cleanup
+information when available. Editors and viewers MAY receive only ACL-visible
+document counts grouped by persisted ingestion status. Persisted ingestion states
+remain `queued`, `processing`, `ready`, and `failed`.
 
 #### Scenario: Tenant has queued jobs
 
@@ -102,34 +102,49 @@ status. Persisted ingestion states remain `queued`, `processing`, `ready`, and
 - **THEN** the summary includes it in `retrying_count` while the persisted job
   status remains `queued`
 
+#### Scenario: Cleanup queue has pending intents
+
+- **WHEN** an authorized manager requests ingestion health while raw-object
+  cleanup intents are pending
+- **THEN** the response reports bounded pending and failed cleanup counts and
+  the age of the oldest pending cleanup intent without exposing storage keys
+
 #### Scenario: Read-only member sees visible document statuses
 
 - **WHEN** an editor or viewer requests the summary
 - **THEN** the response includes only counts for documents visible through the
-  principal's ACL labels and does not include queue age, retry counts, or worker
-  state
+  principal's ACL labels and does not include queue age, retry counts, cleanup
+  counts, or worker state
 
 ### Requirement: Worker liveness is persisted and reported
 
-Each ingestion worker SHALL publish a bounded heartbeat, and the operational
+Each supervised worker process SHALL publish a bounded heartbeat including its
+worker role, restart count, and bounded failure metadata, and the operational
 summary SHALL identify workers whose most recent heartbeat is stale.
 
 #### Scenario: Worker heartbeat is current
 
-- **WHEN** a worker publishes a heartbeat within the configured liveness window
-- **THEN** the worker is reported as healthy with its last heartbeat timestamp
+- **WHEN** a supervised worker process publishes a heartbeat within the
+  configured liveness window
+- **THEN** the worker role is reported as healthy with its last heartbeat timestamp
 
 #### Scenario: Worker heartbeat becomes stale
 
-- **WHEN** a worker stops publishing heartbeats beyond the configured liveness
-  window
-- **THEN** the worker is reported as stale and the summary remains available
+- **WHEN** a supervised worker process stops publishing heartbeats beyond the
+  configured liveness window
+- **THEN** the worker role is reported as stale and the summary remains available
 
 #### Scenario: Worker metadata is inspected
 
 - **WHEN** an authorized manager views worker status
-- **THEN** the response contains only worker identifier, status, timestamps, and
-  bounded capacity metadata
+- **THEN** the response contains only worker identifier, role, status, timestamps,
+  bounded capacity metadata, restart count, and stable failure metadata
+
+#### Scenario: Worker repeatedly fails
+
+- **WHEN** a supervised worker repeatedly fails to start or process work
+- **THEN** the summary exposes a stable failure code and bounded restart metadata
+  without stack traces, storage keys, document content, or secrets
 
 ### Requirement: Partial observability sections are explicit
 

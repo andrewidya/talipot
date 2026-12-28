@@ -25,8 +25,15 @@
 
 - [x] 5.1 Run `make generate`, `make lint`, `make test`, `make db-migrate-check`, and `cd frontend && npm run test && npm run build`; inspect for configured dependency/secret scan commands with `find . -maxdepth 3 -type f \( -iname '*audit*' -o -iname '*scan*' -o -iname '*gitleaks*' -o -iname '*trivy*' \)` and record the executed scans or the absence of configured tooling.
 
+Archive verification: code generation, lint, migration checks, the frontend
+production build, and strict OpenSpec validation passed. The full feature suite
+passed with 293 backend tests and 78 frontend tests. `npm audit --audit-level=high`
+reported zero vulnerabilities. No repository scan configuration was found, and
+`pip-audit` and Gitleaks were unavailable in the archive environment.
+
 ## Workflow follow-up
 
 - Apply `worker-runtime` before applying `delete-document`, because the latter writes cleanup intents to this change's outbox contract.
-- Archive both changes only after implementation and cross-change verification pass.
+- Archive `worker-runtime` independently. Verify the deletion-to-outbox integration
+  before archiving `delete-document`.
 - Integrate `feature/worker-runtime` and `feature/delete-document` into `develop`, then remove both feature worktrees and local branches after integration.

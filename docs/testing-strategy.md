@@ -111,11 +111,23 @@ RBAC:
 - Stale `processing` job is reclaimed.
 - Two workers claim one job only once.
 - Chunk writes are atomic.
-- Orphan storage object cleanup.
 - Reindex transitions `ready -> queued -> ready`.
 
 Use a fake embedder for deterministic tests. Keep one slow test with the real
 model.
+
+Worker runtime and document cleanup:
+
+- A failed child restarts independently, including when a replacement cannot
+  start or failure reporting is delayed. Shutdown cancels pending restarts.
+- Cleanup intents are isolated by tenant. Leases renew under pool saturation,
+  expired claims can be reclaimed, and stale tokens cannot complete an intent.
+- Cleanup retries use bounded backoff. Missing or shared objects complete
+  safely, and a failed upload does not delete bytes reused by a concurrent upload.
+- Worker failure reporting remains visible during backoff without exposing
+  storage keys, document content, or secrets.
+- Verify that the separate deletion flow persists the cleanup intent atomically
+  with document removal when the `delete-document` change is integrated.
 
 ## 7. Retrieval Tests
 

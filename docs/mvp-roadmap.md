@@ -314,6 +314,21 @@ an environment with PostgreSQL available.
 References: `docs/product.md` MVP Scope, `docs/state-matrix.md`,
 `docs/architecture.md`, and `docs/testing-strategy.md`.
 
+## Worker Runtime
+
+`worker-runtime` is complete and archived at
+[`2026-12-28-worker-runtime`](../openspec/changes/archive/2026-12-28-worker-runtime/).
+
+- One supervisor runs independent ingestion and document cleanup processes.
+- A tenant-scoped PostgreSQL outbox persists cleanup work with leases, retry
+  backoff, stale-claim recovery, and protection for shared raw objects.
+- The dashboard reports worker roles, restarts, safe failure metadata, and
+  current-tenant cleanup queue health for owners and admins.
+
+`delete-document` is a separate change that writes cleanup intents from the
+document deletion transaction. Verify deletion-to-outbox integration before
+archiving that change.
+
 ## Phase 7: MVP Hardening and Release
 
 Suggested OpenSpec change: `phase-7-mvp-hardening`.

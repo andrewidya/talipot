@@ -28,7 +28,10 @@ Implemented:
 - Multipart document uploads with validation, private storage, deduplication, and
   idempotency
 - Collections and Documents admin console pages
-- PostgreSQL-backed ingestion workers with lease fencing, retries, and bounded concurrency
+- One worker supervisor running independent ingestion and document cleanup
+  processes, with PostgreSQL-backed leases, retries, and bounded concurrency
+- Durable, tenant-scoped raw-object cleanup outbox and reconciler; the
+  document deletion endpoint is tracked separately
 - PDF, DOCX, Markdown, HTML, and plain-text parsing with bounded execution
 - Deterministic chunking, atomic chunk replacement, and fixed-dimension embeddings
 - Retry, reindex, failure details, SQL-level chunk ACL filtering, and chunk inspection
@@ -46,7 +49,8 @@ Implemented:
 - API Keys and MCP Connections admin pages with generated API hooks and safe snippets
 - API-key lifecycle, authorization-denial, and MCP audit events
 - Role-scoped operational dashboard with ingestion, activity, queue, and worker metrics
-- Persisted worker heartbeats with stale-worker detection
+- Role-specific worker heartbeats, restart counts, safe failure metadata, and
+  tenant-scoped cleanup queue health for owners and admins
 - Audit Log page with bounded tenant-scoped filters, cursor pagination, and redacted metadata
 - Workspace Settings page with safe deployment values, CSRF-protected updates, and audit events
 - Cross-page operational freshness and partial-unavailable states
@@ -61,6 +65,8 @@ See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence
 Phase 5 is archived at
 `openspec/changes/archive/2026-12-24-phase-5-api-keys-mcp/`, and Phase 6 is archived at
 `openspec/changes/archive/2026-12-25-phase-6-admin-console/`.
+The worker runtime is archived at
+[`openspec/changes/archive/2026-12-28-worker-runtime/`](openspec/changes/archive/2026-12-28-worker-runtime/).
 
 ## Product Scope
 
@@ -89,10 +95,9 @@ The system is designed around the following components:
 - FastAPI REST API
 - React and Vite admin console
 - PostgreSQL with pgvector
-- PostgreSQL-backed ingestion workers
+- A PostgreSQL-backed worker service for ingestion and document cleanup
 - Local embeddings and reranking through FastEmbed
-- Local filesystem storage in development
-- S3-compatible storage in production
+- Local filesystem storage in the current runtime; S3-compatible storage is planned
 - OpenAPI as the REST API source of truth
 - Official MCP Python SDK for the streamable HTTP and stdio integration
 
@@ -206,7 +211,22 @@ MCP clients connect to `http://localhost:8000/mcp` with a bearer API key. API ke
 are created from the authenticated API Keys page or `POST /v1/api-keys`; the full
 secret is returned only once.
 
-### 6. Start the frontend
+### 6. Start the worker service
+
+In another terminal, after applying migrations and provisioning the embedding
+artifact:
+
+```bash
+make dev-worker
+```
+
+The supervisor starts the ingestion and document cleanup processes. The API and
+worker must use the same `DATABASE_URL` and resolve `STORAGE_PATH` to the same
+storage directory. PostgreSQL holds both queues; no Redis service is required.
+See [worker configuration](docs/architecture.md#worker-configuration) for settings
+and defaults.
+
+### 7. Start the frontend
 
 In another terminal:
 
@@ -222,6 +242,7 @@ The admin console is available at <http://localhost:5173>.
 make generate       # Validate OpenAPI and regenerate API clients
 make lint           # Run backend and frontend lint checks
 make test           # Run backend and frontend tests
+make dev-worker     # Start the ingestion and document cleanup supervisor
 make db-up          # Start the development database
 make db-down        # Stop the development database
 make db-logs        # Show database logs
