@@ -5,6 +5,6 @@ export type AuditFilters = {
 }
 
 export type ActionInputChangeDetails = {
+  reason?: string
   isItemPress?: boolean
-  cancel: () => void
 }

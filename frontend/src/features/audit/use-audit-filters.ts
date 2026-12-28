@@ -23,8 +23,7 @@ export function useAuditFilters(): AuditFilterState {
   }
 
   function handleActionInputChange(value: string, details: ActionInputChangeDetails): void {
-    if (details.isItemPress) {
-      details.cancel()
+    if (details.reason === "item-press" || details.isItemPress) {
       return
     }
     setActionSearch(value)

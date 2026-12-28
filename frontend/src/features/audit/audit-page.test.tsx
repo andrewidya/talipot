@@ -124,6 +124,35 @@ describe("AuditPage", () => {
     )
   })
 
+  it("switches from one selected action to another", async () => {
+    const user = userEvent.setup()
+    vi.mocked(useListAuditEvents).mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [], next_cursor: null } },
+    } as never)
+
+    render(<AuditPage />)
+
+    const actionInput = screen.getByRole("combobox", { name: "Filter action" })
+    await user.click(actionInput)
+    await user.type(actionInput, "api_key.created")
+    await user.click(await screen.findByRole("option", { name: "api_key.created" }))
+
+    await user.click(actionInput)
+    await user.clear(actionInput)
+    await user.type(actionInput, "search.")
+    await user.click(await screen.findByRole("option", { name: "search.completed" }))
+
+    expect(actionInput).toHaveValue("search.completed")
+    await waitFor(() =>
+      expect(vi.mocked(useListAuditEvents)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: "search.completed" }),
+        expect.anything(),
+      ),
+    )
+  })
+
   it("does not submit an action fragment and exposes the complete catalog", async () => {
     const user = userEvent.setup()
     vi.mocked(useListAuditEvents).mockReturnValue({
