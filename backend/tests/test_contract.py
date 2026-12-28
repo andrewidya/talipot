@@ -133,6 +133,36 @@ def test_phase_six_contract_declares_role_scoped_observability_and_settings() ->
     assert "secret" not in schemas["WorkspaceDeploymentSettings"]["properties"]
 
 
+def test_worker_runtime_contract_declares_bounded_role_and_cleanup_health() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    schemas = contract["components"]["schemas"]
+
+    ingestion = schemas["OperationalIngestion"]["allOf"][1]["properties"]
+    assert ingestion["cleanup_pending_count"]["type"] == ["integer", "null"]
+    assert ingestion["cleanup_failed_count"]["type"] == ["integer", "null"]
+    assert ingestion["oldest_cleanup_at"]["format"] == "date-time"
+
+    worker = schemas["WorkerStatus"]
+    assert {
+        "worker_id",
+        "role",
+        "status",
+        "started_at",
+        "last_heartbeat_at",
+        "capacity",
+        "stale",
+        "restart_count",
+    } <= set(worker["required"])
+    assert worker["properties"]["role"]["enum"] == [
+        "ingestion",
+        "document_cleanup",
+    ]
+    assert worker["properties"]["restart_count"]["maximum"] == 1_000_000
+    assert worker["properties"]["last_failure_code"]["maxLength"] == 64
+    assert worker["properties"]["last_failure_at"]["format"] == "date-time"
+    assert "storage_key" not in worker["properties"]
+
+
 def test_phase_six_audit_filters_are_bounded() -> None:
     contract = yaml.safe_load(CONTRACT_PATH.read_text())
     parameters = contract["paths"]["/v1/audit-events"]["get"]["parameters"]

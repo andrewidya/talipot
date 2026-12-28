@@ -65,6 +65,12 @@ def test_phase_three_settings_reject_incompatible_runtime_values() -> None:
         )
 
     with pytest.raises(ValidationError):
+        Settings(
+            cleanup_retry_base_seconds=100,
+            cleanup_retry_max_seconds=99,
+        )
+
+    with pytest.raises(ValidationError):
         Settings(parser_max_bytes=10, upload_max_bytes=9)
 
 

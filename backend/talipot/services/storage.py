@@ -34,6 +34,10 @@ class DocumentStorage(Protocol):
     def read(self, storage_key: str, *, max_bytes: int) -> bytes: ...
 
 
+def storage_key_for(*, tenant_id: UUID, content_hash: str) -> str:
+    return f"{tenant_id}/{content_hash}"
+
+
 def sanitize_filename(filename: str | None) -> str:
     candidate = (filename or "upload").replace("\\", "/").rsplit("/", 1)[-1]
     candidate = _UNSAFE_FILENAME.sub("_", candidate).strip(" .")
@@ -56,7 +60,7 @@ class LocalFileStorage:
     def put(
         self, *, tenant_id: UUID, content_hash: str, source: BinaryIO
     ) -> StoredObject:
-        storage_key = f"{tenant_id}/{content_hash}"
+        storage_key = storage_key_for(tenant_id=tenant_id, content_hash=content_hash)
         target = self._path_for(storage_key)
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():

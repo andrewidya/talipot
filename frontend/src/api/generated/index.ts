@@ -242,6 +242,16 @@ export type OperationalIngestion = SummarySection & ({
      * @nullable
      */
   retrying_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  cleanup_pending_count?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  cleanup_failed_count?: number | null;
   /** @nullable */
   oldest_queued_at?: string | null;
   /**
@@ -249,6 +259,8 @@ export type OperationalIngestion = SummarySection & ({
      * @nullable
      */
   oldest_queued_age_seconds?: number | null;
+  /** @nullable */
+  oldest_cleanup_at?: string | null;
 });
 
 export type OperationalActivity = SummarySection & ({
@@ -274,6 +286,14 @@ export type OperationalActivity = SummarySection & ({
   average_latency_ms?: number | null;
 });
 
+export type WorkerStatusRole = typeof WorkerStatusRole[keyof typeof WorkerStatusRole];
+
+
+export const WorkerStatusRole = {
+  ingestion: 'ingestion',
+  document_cleanup: 'document_cleanup',
+} as const;
+
 export type WorkerStatusStatus = typeof WorkerStatusStatus[keyof typeof WorkerStatusStatus];
 
 
@@ -286,6 +306,7 @@ export const WorkerStatusStatus = {
 
 export interface WorkerStatus {
   worker_id: string;
+  role: WorkerStatusRole;
   status: WorkerStatusStatus;
   started_at: string;
   last_heartbeat_at: string;
@@ -297,6 +318,18 @@ export interface WorkerStatus {
      */
   capacity: number;
   stale: boolean;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  restart_count: number;
+  /**
+     * @maxLength 64
+     * @nullable
+     */
+  last_failure_code?: string | null;
+  /** @nullable */
+  last_failure_at?: string | null;
 }
 
 export type OperationalWorkers = SummarySection & {

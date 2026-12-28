@@ -30,6 +30,10 @@ def test_worker_heartbeat_migration_round_trip(db_session) -> None:
         "stopped_at",
         "capacity",
         "status",
+        "role",
+        "restart_count",
+        "last_failure_code",
+        "last_failure_at",
     }
     assert {index["name"] for index in inspector.get_indexes("worker_heartbeats")} >= {
         "ix_worker_heartbeats_status",

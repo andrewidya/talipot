@@ -27,6 +27,14 @@ class WorkerHeartbeat(Base):
             "capacity > 0 AND capacity <= 128",
             name="ck_worker_heartbeats_capacity",
         ),
+        CheckConstraint(
+            "role IN ('ingestion', 'document_cleanup')",
+            name="ck_worker_heartbeats_role",
+        ),
+        CheckConstraint(
+            "restart_count >= 0 AND restart_count <= 1000000",
+            name="ck_worker_heartbeats_restart_count",
+        ),
         UniqueConstraint("worker_id", name="uq_worker_heartbeats_worker_id"),
         Index("ix_worker_heartbeats_status", "status"),
         Index("ix_worker_heartbeats_last_heartbeat_at", "last_heartbeat_at"),
@@ -49,3 +57,11 @@ class WorkerHeartbeat(Base):
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=text("'starting'")
     )
+    role: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default=text("'ingestion'")
+    )
+    restart_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
+    last_failure_code: Mapped[str | None] = mapped_column(String(64))
+    last_failure_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

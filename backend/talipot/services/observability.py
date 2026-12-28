@@ -5,7 +5,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import and_, case, exists, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from talipot.core.config import Settings, get_settings
@@ -15,6 +16,7 @@ from talipot.models.audit_event import AuditEvent
 from talipot.models.chunk import Chunk
 from talipot.models.collection import Collection
 from talipot.models.document import Document
+from talipot.models.document_cleanup_outbox import DocumentCleanupOutbox
 from talipot.models.ingestion_job import IngestionJob
 from talipot.models.membership import Membership
 from talipot.models.worker_heartbeat import WorkerHeartbeat
@@ -207,6 +209,29 @@ def _manager_ingestion(
             IngestionJob.run_after > now,
         )
     )
+    cleanup_pending = db.scalar(
+        select(func.count())
+        .select_from(DocumentCleanupOutbox)
+        .where(
+            DocumentCleanupOutbox.tenant_id == tenant_id,
+            DocumentCleanupOutbox.status == "pending",
+        )
+    )
+    cleanup_failed = db.scalar(
+        select(func.count())
+        .select_from(DocumentCleanupOutbox)
+        .where(
+            DocumentCleanupOutbox.tenant_id == tenant_id,
+            DocumentCleanupOutbox.status == "pending",
+            DocumentCleanupOutbox.failure_code.is_not(None),
+        )
+    )
+    oldest_cleanup = db.scalar(
+        select(func.min(DocumentCleanupOutbox.created_at)).where(
+            DocumentCleanupOutbox.tenant_id == tenant_id,
+            DocumentCleanupOutbox.status == "pending",
+        )
+    )
     return {
         "queued_count": int(counts.get("queued", 0)),
         "processing_count": int(counts.get("processing", 0)),
@@ -217,6 +242,9 @@ def _manager_ingestion(
         "oldest_queued_age_seconds": max(0.0, (now - oldest).total_seconds())
         if oldest
         else None,
+        "cleanup_pending_count": int(cleanup_pending or 0),
+        "cleanup_failed_count": int(cleanup_failed or 0),
+        "oldest_cleanup_at": oldest_cleanup,
     }
 
 
@@ -277,12 +305,20 @@ def _activity(db: Session, principal: Principal, start: datetime) -> dict[str, A
 
 def _workers(db: Session, settings: Settings, now: datetime) -> dict[str, Any]:
     stale_before = now - timedelta(seconds=settings.worker_liveness_timeout_seconds)
+    restart_window_start = now - timedelta(
+        seconds=settings.worker_supervisor_restart_backoff_seconds
+        + settings.worker_poll_interval_seconds
+    )
     rows = db.scalars(
         select(WorkerHeartbeat)
         .where(
             or_(
                 WorkerHeartbeat.last_heartbeat_at >= stale_before,
                 WorkerHeartbeat.status != "stopped",
+                and_(
+                    WorkerHeartbeat.stopped_at == WorkerHeartbeat.last_failure_at,
+                    WorkerHeartbeat.last_failure_at >= restart_window_start,
+                ),
             )
         )
         .order_by(WorkerHeartbeat.last_heartbeat_at.desc())
@@ -292,11 +328,15 @@ def _workers(db: Session, settings: Settings, now: datetime) -> dict[str, Any]:
         "workers": [
             {
                 "worker_id": row.worker_id,
+                "role": row.role,
                 "status": row.status,
                 "started_at": row.started_at,
                 "last_heartbeat_at": row.last_heartbeat_at,
                 "stopped_at": row.stopped_at,
                 "capacity": row.capacity,
+                "restart_count": row.restart_count,
+                "last_failure_code": row.last_failure_code,
+                "last_failure_at": row.last_failure_at,
                 "stale": row.status != "stopped"
                 and row.last_heartbeat_at < stale_before,
             }
@@ -306,12 +346,31 @@ def _workers(db: Session, settings: Settings, now: datetime) -> dict[str, Any]:
 
 
 def register_worker(
-    db: Session, *, worker_id: uuid.UUID, capacity: int
+    db: Session,
+    *,
+    worker_id: uuid.UUID,
+    capacity: int,
+    role: str = "ingestion",
 ) -> WorkerHeartbeat:
-    heartbeat = WorkerHeartbeat(
-        worker_id=worker_id, capacity=capacity, status="starting"
+    now = datetime.now(UTC)
+    lifecycle = {
+        "capacity": capacity,
+        "role": role,
+        "status": "starting",
+        "started_at": now,
+        "stopped_at": None,
+        "last_heartbeat_at": now,
+    }
+    statement = (
+        insert(WorkerHeartbeat)
+        .values(worker_id=worker_id, **lifecycle)
+        .on_conflict_do_update(
+            index_elements=[WorkerHeartbeat.worker_id], set_=lifecycle
+        )
+        .returning(WorkerHeartbeat)
+        .execution_options(populate_existing=True)
     )
-    db.add(heartbeat)
+    heartbeat = db.execute(statement).scalar_one()
     db.commit()
     return heartbeat
 
@@ -344,6 +403,89 @@ def stop_worker(db: Session, *, worker_id: uuid.UUID) -> bool:
         update(WorkerHeartbeat)
         .where(WorkerHeartbeat.worker_id == worker_id)
         .values(status="stopped", stopped_at=now, last_heartbeat_at=now)
+    )
+    db.commit()
+    return updated.rowcount == 1
+
+
+def record_worker_failure(
+    db: Session,
+    *,
+    worker_id: uuid.UUID,
+    failure_code: str,
+    role: str = "ingestion",
+    capacity: int = 1,
+    occurred_at: datetime | None = None,
+) -> bool:
+    failed_at = occurred_at or datetime.now(UTC)
+    code = failure_code[:64]
+    # An asynchronous failure report can arrive after a replacement is ready.
+    can_mark_stopped = WorkerHeartbeat.last_heartbeat_at <= failed_at
+    is_latest_failure = or_(
+        WorkerHeartbeat.last_failure_at.is_(None),
+        WorkerHeartbeat.last_failure_at <= failed_at,
+    )
+    statement = (
+        insert(WorkerHeartbeat)
+        .values(
+            worker_id=worker_id,
+            role=role,
+            capacity=capacity,
+            status="stopped",
+            started_at=failed_at,
+            last_heartbeat_at=failed_at,
+            stopped_at=failed_at,
+            restart_count=1,
+            last_failure_code=code,
+            last_failure_at=failed_at,
+        )
+        .on_conflict_do_update(
+            index_elements=[WorkerHeartbeat.worker_id],
+            set_={
+                "status": case(
+                    (can_mark_stopped, "stopped"), else_=WorkerHeartbeat.status
+                ),
+                "stopped_at": case(
+                    (can_mark_stopped, failed_at), else_=WorkerHeartbeat.stopped_at
+                ),
+                "last_heartbeat_at": func.greatest(
+                    WorkerHeartbeat.last_heartbeat_at, failed_at
+                ),
+                "restart_count": func.least(
+                    WorkerHeartbeat.restart_count + 1, 1_000_000
+                ),
+                "last_failure_code": case(
+                    (is_latest_failure, code), else_=WorkerHeartbeat.last_failure_code
+                ),
+                "last_failure_at": func.greatest(
+                    WorkerHeartbeat.last_failure_at, failed_at
+                ),
+            },
+        )
+    )
+    db.execute(statement)
+    db.commit()
+    return True
+
+
+def record_worker_processing_failure(
+    db: Session,
+    *,
+    worker_id: uuid.UUID,
+    failure_code: str,
+) -> bool:
+    now = datetime.now(UTC)
+    updated = db.execute(
+        update(WorkerHeartbeat)
+        .where(
+            WorkerHeartbeat.worker_id == worker_id,
+            WorkerHeartbeat.status == "ready",
+        )
+        .values(
+            last_failure_code=failure_code[:64],
+            last_failure_at=now,
+            last_heartbeat_at=now,
+        )
     )
     db.commit()
     return updated.rowcount == 1

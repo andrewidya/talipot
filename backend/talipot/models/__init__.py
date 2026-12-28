@@ -4,6 +4,7 @@ from talipot.models.audit_event import AuditEvent
 from talipot.models.chunk import Chunk
 from talipot.models.collection import Collection
 from talipot.models.document import Document
+from talipot.models.document_cleanup_outbox import DocumentCleanupOutbox
 from talipot.models.idempotency_key import IdempotencyKey
 from talipot.models.ingestion_job import IngestionJob
 from talipot.models.invitation import Invitation
@@ -21,6 +22,7 @@ __all__ = [
     "Chunk",
     "Collection",
     "Document",
+    "DocumentCleanupOutbox",
     "IdempotencyKey",
     "IngestionJob",
     "Invitation",

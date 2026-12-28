@@ -48,7 +48,17 @@ def test_worker_stop_prevents_new_claims() -> None:
     assert worker.run_once() is False
 
 
-def test_run_once_wires_a_separate_lease_heartbeat(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("status", "failure_code"),
+    [
+        ("ready", None),
+        ("queued", "embedding_unavailable"),
+        ("failed", "parser_malformed"),
+    ],
+)
+def test_run_once_wires_heartbeat_and_reports_processing_failures(
+    monkeypatch, status, failure_code
+) -> None:
     lease = JobLease(
         job_id=uuid4(),
         tenant_id=uuid4(),
@@ -58,6 +68,7 @@ def test_run_once_wires_a_separate_lease_heartbeat(monkeypatch) -> None:
         lease_expires_at=None,
     )
     captured: dict[str, object] = {}
+    failures = []
 
     def session_factory():
         return FakeSession()
@@ -70,7 +81,7 @@ def test_run_once_wires_a_separate_lease_heartbeat(monkeypatch) -> None:
     monkeypatch.setattr(worker_main, "claim_next_job", lambda _db: lease)
 
     def fake_process(_db, **kwargs):
-        return ProcessingOutcome("ready", kwargs["lease"].attempts)
+        return ProcessingOutcome(status, kwargs["lease"].attempts, failure_code)
 
     monkeypatch.setattr(
         worker_main,
@@ -78,11 +89,19 @@ def test_run_once_wires_a_separate_lease_heartbeat(monkeypatch) -> None:
         fake_process,
     )
     monkeypatch.setattr(worker_main, "record_event", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        worker_main,
+        "record_worker_processing_failure",
+        lambda _db, *, worker_id, failure_code: failures.append(
+            (worker_id, failure_code)
+        ),
+    )
 
     worker = IngestionWorker(
         settings=SimpleNamespace(ingestion_lease_seconds=30, worker_concurrency=1),
         session_factory=session_factory,
         storage=object(),
+        worker_id=uuid4(),
     )
     worker.ready = True
     worker.embedding_service = object()
@@ -90,6 +109,7 @@ def test_run_once_wires_a_separate_lease_heartbeat(monkeypatch) -> None:
     assert worker.run_once() is True
     assert captured["lease"] == lease
     assert captured["session_factory"] is session_factory
+    assert failures == ([(worker.worker_id, failure_code)] if failure_code else [])
 
 
 def test_lease_heartbeat_renews_until_stopped(monkeypatch) -> None:
@@ -129,6 +149,57 @@ def test_lease_heartbeat_renews_until_stopped(monkeypatch) -> None:
     ]
     assert session.closed is True
     assert not lease_lost.is_set()
+
+
+def test_lease_heartbeat_fences_when_session_creation_fails() -> None:
+    lease_lost = worker_main.threading.Event()
+
+    def failing_session_factory():
+        raise RuntimeError("database unavailable")
+
+    worker_main._lease_heartbeat(
+        session_factory=failing_session_factory,
+        lease=JobLease(
+            job_id=uuid4(),
+            tenant_id=uuid4(),
+            document_id=uuid4(),
+            lease_token=uuid4(),
+            attempts=1,
+            lease_expires_at=None,
+        ),
+        lease_seconds=30,
+        stop_event=worker_main.threading.Event(),
+        lease_lost=lease_lost,
+    )
+
+    assert lease_lost.is_set()
+
+
+def test_lease_heartbeat_fences_when_renewal_fails(monkeypatch) -> None:
+    session = FakeSession()
+    lease_lost = worker_main.threading.Event()
+
+    def failing_renewal(_db, **_kwargs):
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(worker_main, "renew_job_lease", failing_renewal)
+    worker_main._lease_heartbeat(
+        session_factory=lambda: session,
+        lease=JobLease(
+            job_id=uuid4(),
+            tenant_id=uuid4(),
+            document_id=uuid4(),
+            lease_token=uuid4(),
+            attempts=1,
+            lease_expires_at=None,
+        ),
+        lease_seconds=1,
+        stop_event=worker_main.threading.Event(),
+        lease_lost=lease_lost,
+    )
+
+    assert lease_lost.is_set()
+    assert session.closed is True
 
 
 def test_worker_heartbeat_logs_session_creation_failure_and_retries(

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -8,7 +8,10 @@ from fastapi.testclient import TestClient
 from talipot.api.deps import get_current_session, get_db
 from talipot.core.rbac import Principal
 from talipot.main import app
+from talipot.models.document_cleanup_outbox import DocumentCleanupOutbox
+from talipot.models.tenant import Tenant
 from talipot.services import observability
+from talipot.services.cleanup_outbox import PostgresCleanupQueue
 
 
 class Result:
@@ -55,7 +58,7 @@ def test_manager_summary_contains_only_safe_current_tenant_metrics() -> None:
     now = datetime.now(UTC)
     db = FakeDb(
         execute_rows=[(("ready", 2),), (("queued", 0),)],
-        scalar_values=[3, 4, 5, 6, 7, now, 0, 0],
+        scalar_values=[3, 4, 5, 6, 7, now, 0, 0, 0, None, 0],
         scalar_rows=[
             [
                 SimpleNamespace(
@@ -72,6 +75,9 @@ def test_manager_summary_contains_only_safe_current_tenant_metrics() -> None:
     assert summary["snapshot"]["available"] is True
     assert summary["snapshot"]["documents_count"] == 5
     assert summary["ingestion"]["queued_count"] == 0
+    assert summary["ingestion"]["cleanup_pending_count"] == 0
+    assert summary["ingestion"]["cleanup_failed_count"] == 0
+    assert summary["ingestion"]["oldest_cleanup_at"] is None
     assert summary["activity"]["search_count"] == 1
     assert "query" not in summary["activity"]
 
@@ -89,6 +95,64 @@ def test_limited_summary_uses_acl_visible_content_only() -> None:
     assert "members_count" not in summary["snapshot"]
     assert summary["activity"]["error_code"] == "role_restricted"
     assert summary["workers"]["error_code"] == "role_restricted"
+
+
+def test_manager_ingestion_reports_tenant_scoped_cleanup_health(db_session) -> None:
+    tenant = Tenant(
+        id=uuid4(),
+        name="cleanup-health",
+        slug=f"cleanup-health-{uuid4().hex[:8]}",
+    )
+    other_tenant = Tenant(
+        id=uuid4(),
+        name="other-cleanup-health",
+        slug=f"other-cleanup-health-{uuid4().hex[:8]}",
+    )
+    db_session.add_all([tenant, other_tenant])
+    db_session.flush()
+    queue = PostgresCleanupQueue(db_session)
+    now = datetime.now(UTC)
+    first = queue.enqueue(
+        tenant_id=tenant.id,
+        document_id=uuid4(),
+        storage_key="first.raw",
+        now=now - timedelta(minutes=2),
+    )
+    second = queue.enqueue(
+        tenant_id=tenant.id,
+        document_id=uuid4(),
+        storage_key="second.raw",
+        now=now,
+    )
+    queue.enqueue(
+        tenant_id=other_tenant.id,
+        document_id=uuid4(),
+        storage_key="other.raw",
+        now=now,
+    )
+    db_session.get(
+        DocumentCleanupOutbox, second.intent_id
+    ).failure_code = "storage_unavailable"
+    db_session.commit()
+
+    summary = observability._manager_ingestion(
+        db_session,
+        Principal(
+            user_id=uuid4(),
+            tenant_id=tenant.id,
+            role="admin",
+            acl_roles=("public",),
+        ),
+        now,
+    )
+
+    assert summary["cleanup_pending_count"] == 2
+    assert summary["cleanup_failed_count"] == 1
+    assert summary["oldest_cleanup_at"] == first.created_at
+    assert "storage_key" not in str(summary)
+    assert db_session.get(DocumentCleanupOutbox, second.intent_id).failure_code == (
+        "storage_unavailable"
+    )
 
 
 def test_summary_marks_independent_activity_failures_without_leaking_details(

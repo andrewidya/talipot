@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     worker_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60)
     worker_heartbeat_interval_seconds: int = Field(default=15, ge=1, le=300)
     worker_liveness_timeout_seconds: int = Field(default=60, ge=5, le=3600)
+    worker_supervisor_restart_backoff_seconds: int = Field(default=5, ge=1, le=300)
+    cleanup_worker_concurrency: int = Field(default=1, ge=1, le=16)
+    cleanup_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60)
+    cleanup_lease_seconds: int = Field(default=300, ge=30, le=3600)
+    cleanup_retry_base_seconds: int = Field(default=30, ge=1, le=3600)
+    cleanup_retry_max_seconds: int = Field(default=3600, ge=1, le=86400)
     ingestion_lease_seconds: int = Field(default=300, ge=30, le=3600)
     ingestion_stale_timeout_seconds: int = Field(default=900, gt=300, le=86400)
     ingestion_max_attempts: int = Field(default=3, ge=1, le=10)
@@ -116,6 +122,10 @@ class Settings(BaseSettings):
             errors.append(
                 "INGESTION_RETRY_MAX_SECONDS must be at least "
                 "INGESTION_RETRY_BASE_SECONDS"
+            )
+        if self.cleanup_retry_max_seconds < self.cleanup_retry_base_seconds:
+            errors.append(
+                "CLEANUP_RETRY_MAX_SECONDS must be at least CLEANUP_RETRY_BASE_SECONDS"
             )
         errors.extend(_validate_model_profiles(self))
         if errors:

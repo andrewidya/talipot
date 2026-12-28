@@ -9,6 +9,7 @@ from talipot.models import (
     Chunk,
     Collection,
     Document,
+    DocumentCleanupOutbox,
     IdempotencyKey,
     IngestionJob,
     Invitation,
@@ -37,6 +38,7 @@ def test_phase_one_tables_and_constraints_are_declared() -> None:
         "rate_limit_buckets",
         "api_keys",
         "worker_heartbeats",
+        "document_cleanup_outbox",
     }
 
     membership_constraints = {
@@ -93,6 +95,9 @@ def test_phase_one_tables_and_constraints_are_declared() -> None:
     }
     assert "ix_ingestion_jobs_queued_run_after" in {
         index.name for index in IngestionJob.__table__.indexes
+    }
+    assert "uq_document_cleanup_outbox_tenant_document" in {
+        constraint.name for constraint in DocumentCleanupOutbox.__table__.constraints
     }
 
     for table in (Tenant, User, SessionRecord, AuditEvent):

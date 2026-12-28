@@ -1563,12 +1563,17 @@ components:
             ready_count: {type: [integer, 'null'], minimum: 0}
             failed_count: {type: [integer, 'null'], minimum: 0}
             retrying_count: {type: [integer, 'null'], minimum: 0}
+            cleanup_pending_count: {type: [integer, 'null'], minimum: 0}
+            cleanup_failed_count: {type: [integer, 'null'], minimum: 0}
             oldest_queued_at:
               type: [string, 'null']
               format: date-time
             oldest_queued_age_seconds:
               type: [number, 'null']
               minimum: 0
+            oldest_cleanup_at:
+              type: [string, 'null']
+              format: date-time
     OperationalActivity:
       allOf:
         - $ref: '#/components/schemas/SummarySection'
@@ -1581,12 +1586,25 @@ components:
             average_latency_ms: {type: [number, 'null'], minimum: 0}
     WorkerStatus:
       type: object
-      required: [worker_id, status, started_at, last_heartbeat_at, capacity, stale]
+      required:
+        [
+          worker_id,
+          role,
+          status,
+          started_at,
+          last_heartbeat_at,
+          capacity,
+          stale,
+          restart_count,
+        ]
       additionalProperties: false
       properties:
         worker_id:
           type: string
           format: uuid
+        role:
+          type: string
+          enum: [ingestion, document_cleanup]
         status:
           type: string
           enum: [starting, ready, stopping, stopped]
@@ -1605,6 +1623,16 @@ components:
           maximum: 128
         stale:
           type: boolean
+        restart_count:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        last_failure_code:
+          type: [string, 'null']
+          maxLength: 64
+        last_failure_at:
+          type: [string, 'null']
+          format: date-time
     OperationalWorkers:
       allOf:
         - $ref: '#/components/schemas/SummarySection'

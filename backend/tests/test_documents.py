@@ -1,7 +1,10 @@
 import hashlib
 import json
+from io import BytesIO
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
 
 from talipot import main as main_api
 from talipot.api.deps import get_db
@@ -9,12 +12,16 @@ from talipot.api.v1 import documents as documents_api
 from talipot.api.v1.documents import _storage
 from talipot.core.config import get_settings
 from talipot.core.rate_limit import LoginRateLimiter
+from talipot.core.rbac import Principal
 from talipot.core.security import hash_password
 from talipot.main import app
 from talipot.models.acl_label import AclLabel
+from talipot.models.collection import Collection
 from talipot.models.membership import Membership
 from talipot.models.tenant import Tenant
 from talipot.models.user import User
+from talipot.services.documents import prepare_upload, upload_document
+from talipot.services.storage import LocalFileStorage
 
 
 def _seed_members(db_session):
@@ -99,6 +106,59 @@ def _upload(
         headers={"X-CSRF-Token": csrf, **(headers or {})},
         files=multipart,
     )
+
+
+def test_upload_rollback_preserves_bytes_reused_by_a_concurrent_upload(
+    db_session, test_engine, tmp_path, monkeypatch
+) -> None:
+    tenant, owner, _, _ = _seed_members(db_session)
+    collection = Collection(tenant_id=tenant.id, name="Shared storage")
+    db_session.add(collection)
+    db_session.flush()
+    collection_id = collection.id
+    principal = Principal(owner.id, tenant.id, "owner", ("public",))
+    db_session.commit()
+    storage = LocalFileStorage(tmp_path)
+    content = b"Bytes shared by both uploads."
+    session_factory = sessionmaker(bind=test_engine)
+    rollback = db_session.rollback
+    accepted_keys = []
+
+    def upload(db):
+        prepared = prepare_upload(
+            BytesIO(content),
+            filename="shared.txt",
+            declared_mime="text/plain",
+            collection_id=collection_id,
+            title=None,
+            metadata=None,
+            allowed_roles=None,
+            principal=principal,
+        )
+        with prepared.source:
+            return upload_document(
+                db, principal=principal, prepared=prepared, storage=storage
+            )
+
+    def commit_second_upload_after_rollback():
+        rollback()
+        with session_factory() as second_db:
+            accepted = upload(second_db)
+            assert not accepted.stored.created
+            accepted_keys.append(accepted.stored.storage_key)
+            second_db.commit()
+
+    def fail_flush():
+        raise RuntimeError("simulated write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db_session, "flush", fail_flush)
+        patch.setattr(db_session, "rollback", commit_second_upload_after_rollback)
+        with pytest.raises(RuntimeError, match="simulated write failure"):
+            upload(db_session)
+
+    assert len(accepted_keys) == 1
+    assert storage.read(accepted_keys[0], max_bytes=len(content)) == content
 
 
 def test_document_upload_is_queued_and_deduplicated(db_session, tmp_path) -> None:

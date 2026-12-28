@@ -16,12 +16,14 @@ from talipot.models.collection import Collection
 from talipot.models.document import Document
 from talipot.models.ingestion_job import IngestionJob
 from talipot.services.api_keys import require_api_key_scope, require_effective_read
+from talipot.services.cleanup_reconciler import lock_storage_key
 from talipot.services.storage import (
     DocumentStorage,
     StoredObject,
     cleanup_upload,
     read_upload,
     sanitize_filename,
+    storage_key_for,
 )
 
 SUPPORTED_MIME_TYPES = {
@@ -211,6 +213,13 @@ def upload_document(
     if existing is not None:
         return UploadResult(existing, True, None)
 
+    lock_storage_key(
+        db,
+        storage_key_for(
+            tenant_id=principal.tenant_id,
+            content_hash=prepared.content_hash,
+        ),
+    )
     stored = storage.put(
         tenant_id=principal.tenant_id,
         content_hash=prepared.content_hash,
@@ -228,6 +237,7 @@ def upload_document(
         allowed_roles=prepared.allowed_roles,
         document_metadata=prepared.metadata,
     )
+    result = UploadResult(document, False, stored)
     try:
         db.add(document)
         db.flush()
@@ -251,10 +261,9 @@ def upload_document(
             )
             if existing is not None:
                 return UploadResult(existing, True, None)
-        if stored.created:
-            storage.delete(stored.storage_key)
+        cleanup_uncommitted_storage(db, storage=storage, result=result)
         raise
-    return UploadResult(document, False, stored)
+    return result
 
 
 def _is_duplicate_document_error(error: Exception) -> bool:
@@ -324,8 +333,14 @@ def cleanup_uncommitted_storage(
         or not result.stored.created
     ):
         return
+    lock_storage_key(db, result.stored.storage_key)
     reference_exists = db.scalar(
-        select(Document.id).where(Document.storage_key == result.stored.storage_key)
+        select(Document.id)
+        .where(
+            Document.tenant_id == result.document.tenant_id,
+            Document.storage_key == result.stored.storage_key,
+        )
+        .limit(1)
     )
     if reference_exists is None:
         storage.delete(result.stored.storage_key)

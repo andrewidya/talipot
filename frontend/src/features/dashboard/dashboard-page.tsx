@@ -17,6 +17,7 @@ import {
   type OperationalSnapshot,
   type OperationalSummary,
   type Role,
+  type WorkerStatus,
 } from "@/api/generated"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -46,6 +47,15 @@ function getSummary(value: unknown): OperationalSummary | undefined {
   return value && typeof value === "object" && "snapshot" in value && "activity" in value
     ? (value as OperationalSummary)
     : undefined
+}
+
+function formatAge(timestamp: string | null | undefined): string {
+  if (!timestamp) return "-"
+  const elapsed = Math.max(0, (Date.now() - new Date(timestamp).getTime()) / 1000)
+  if (!Number.isFinite(elapsed)) return "-"
+  if (elapsed < 60) return `${Math.round(elapsed)}s`
+  if (elapsed < 3600) return `${Math.round(elapsed / 60)}m`
+  return `${Math.round(elapsed / 3600)}h`
 }
 
 function MetricCard({
@@ -127,7 +137,7 @@ function IngestionCard({
         ))}
       </CardContent>
       {isManager && ingestion.available && (
-        <CardContent className="grid grid-cols-2 gap-3 border-t text-sm sm:grid-cols-3">
+        <CardContent className="grid grid-cols-2 gap-3 border-t text-sm sm:grid-cols-5">
           <div>
             <p className="text-muted-foreground">Retrying</p>
             <p className="font-mono">{ingestion.retrying_count ?? 0}</p>
@@ -139,6 +149,18 @@ function IngestionCard({
                 ? "-"
                 : `${Math.round(ingestion.oldest_queued_age_seconds)}s`}
             </p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Cleanup pending</p>
+            <p className="font-mono">{ingestion.cleanup_pending_count ?? 0}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Cleanup failed</p>
+            <p className="font-mono">{ingestion.cleanup_failed_count ?? 0}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Oldest cleanup</p>
+            <p className="font-mono">{formatAge(ingestion.oldest_cleanup_at)}</p>
           </div>
         </CardContent>
       )}
@@ -175,6 +197,28 @@ function DashboardError({ forbidden }: { forbidden: boolean }) {
         </AlertDescription>
       </Alert>
     </main>
+  )
+}
+
+function WorkerStatusRow({ worker }: { worker: WorkerStatus }) {
+  const roleLabel = worker.role === "document_cleanup" ? "Document cleanup" : "Ingestion"
+  return (
+    <div className="rounded-lg border border-border/70 p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-medium">{roleLabel}</p>
+          <p className="font-mono text-xs text-muted-foreground">{worker.worker_id}</p>
+        </div>
+        <Badge variant={worker.stale ? "destructive" : "secondary"}>
+          {worker.stale ? "stale" : worker.status}
+        </Badge>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span>Capacity: {worker.capacity}</span>
+        <span>Restarts: {worker.restart_count}</span>
+        {worker.last_failure_code && <span>Last failure: {worker.last_failure_code}</span>}
+      </div>
+    </div>
   )
 }
 
@@ -312,15 +356,7 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {(payload.workers.workers ?? []).map((worker) => (
-              <div
-                key={worker.worker_id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 p-3 text-sm"
-              >
-                <span className="font-mono text-xs">{worker.worker_id}</span>
-                <Badge variant={worker.stale ? "destructive" : "secondary"}>
-                  {worker.stale ? "stale" : worker.status}
-                </Badge>
-              </div>
+              <WorkerStatusRow key={worker.worker_id} worker={worker} />
             ))}
             {(payload.workers.workers ?? []).length === 0 && (
               <p className="text-sm text-muted-foreground">No workers have reported a heartbeat.</p>
