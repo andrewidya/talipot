@@ -91,14 +91,14 @@ jobs:
           file: frontend/Dockerfile
           tags: talipot/frontend:ci
           load: true
-      - uses: aquasecurity/trivy-action@0.33.1
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: talipot/backend:ci
           format: table
           severity: HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: true
-      - uses: aquasecurity/trivy-action@0.33.1
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: talipot/frontend:ci
           format: table
