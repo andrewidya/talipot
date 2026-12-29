@@ -49,6 +49,10 @@ Provision the pinned embedding artifact before starting the API or worker:
 uv run python -m talipot.core.model_artifacts
 ```
 
+The default development sync includes the test, ingestion, and model-tool
+dependency groups. The production Docker image runs `uv sync --no-dev`, so it
+does not install the development-only Docling/PyTorch ingestion toolchain.
+
 Run the ingestion and cleanup supervisor in a separate process:
 
 ```bash
@@ -121,6 +125,21 @@ make db-migrate-check
 Use timestamped Alembic revisions and review tenant-leading indexes, constraints,
 foreign keys, downgrade behavior, and pgvector indexes before applying them.
 
+## Production Image
+
+Build the hardened backend image from the repository root:
+
+```bash
+docker build -f backend/Dockerfile -t talipot/backend:release backend
+docker run --rm -p 8000:8000 \
+  -v talipot-data:/app/.data \
+  talipot/backend:release
+```
+
+The image runs as UID `10001`, exposes port `8000`, serves `/healthz`, and uses
+`/app/.data` as its explicit writable mount. The image is built and scanned by
+the nightly/release workflow; the current workflow does not push or deploy it.
+
 ## Verification
 
 ```bash
@@ -135,6 +154,17 @@ The repository-level commands also run frontend checks:
 make lint
 make test
 ```
+
+Release verification uses a disposable PostgreSQL 16/pgvector database:
+
+```bash
+make db-migrate-check
+cd backend && uv run pytest -m "not slow"
+cd backend && uv run pytest -m performance tests/performance/test_release_retrieval.py -q
+```
+
+See [`../docs/release/phase-7-verification.md`](../docs/release/phase-7-verification.md)
+for the complete release commands, scan policy, and recorded evidence.
 
 Services must remain framework-independent, tenant and ACL predicates must be
 enforced at the database query boundary, and secrets must never be logged or

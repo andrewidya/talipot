@@ -7,8 +7,9 @@ It provides document ingestion, indexing, scoped retrieval, citations, access
 control, and observability. Answer generation and chat orchestration are outside
 the product boundary.
 
-> Status: Pre-MVP. Phases 1 through 6, the worker runtime, and hard-delete document
-> support are complete. MVP hardening and the final security gate remain.
+> Status: Pre-MVP release candidate. Phases 1 through 7, the worker runtime, and
+> hard-delete document support are implemented. Release readiness is still blocked
+> until Gitleaks and Trivy are run in an environment where those tools are available.
 
 ## Current Status
 
@@ -58,11 +59,22 @@ Implemented:
 - REST search success/failure telemetry without query or retrieved-content storage
 - Configurable idempotency retention (`IDEMPOTENCY_TTL_HOURS`, 24 hours by default)
   with safe replay behavior after a referenced document is deleted
+- Phase 7 release hardening: disposable PostgreSQL migration checks, two-tenant
+  isolation tests, failure injection, release-sized retrieval checks, Playwright
+  journeys, coverage gates, security exception validation, and hardened production
+  images
+- Pull-request and nightly/release GitHub Actions workflows for contract, quality,
+  security, performance, E2E, and container gates
 
-Next planned for the MVP:
+Current release status:
 
-- End-to-end, performance, and release hardening
-- Dependency, secret, container, and production security gates
+- Phase 7 implementation is complete and archived at
+  `openspec/changes/archive/2026-12-29-phase-7-mvp-hardening/`.
+- Local backend, frontend, migration, performance, E2E, and dependency checks have
+  recorded evidence in `docs/release/phase-7-verification.md`.
+- The approved Pillow exception is valid through 2027-03-29.
+- Gitleaks and Trivy remain unavailable locally and are release gaps; CI is
+  configured to run them.
 
 See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence.
 Phase 5 is archived at
@@ -245,12 +257,28 @@ make dev-frontend
 
 The admin console is available at <http://localhost:5173>.
 
+### 8. Build production images
+
+The backend and frontend Dockerfiles are used for production image builds and
+release verification. The release workflow builds and scans the images but does
+not currently push them to a registry or deploy them.
+
+```bash
+docker build -f backend/Dockerfile -t talipot/backend:release backend
+docker build -f frontend/Dockerfile -t talipot/frontend:release frontend
+```
+
+The backend listens on port `8000` and uses `/app/.data` as its explicit writable
+mount. The frontend serves the static build through Nginx on port `8080`.
+
 ## Common Commands
 
 ```bash
 make generate       # Validate OpenAPI and regenerate API clients
 make lint           # Run backend and frontend lint checks
 make test           # Run backend and frontend tests
+make coverage-backend # Enforce backend coverage thresholds
+make db-migrate-check # Verify disposable PostgreSQL migration state
 make dev-worker     # Start the ingestion and document cleanup supervisor
 make db-up          # Start the development database
 make db-down        # Stop the development database
@@ -307,6 +335,8 @@ See [`docs/security.md`](docs/security.md).
 - [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) — implementation roadmap
 - [`docs/api-conventions.md`](docs/api-conventions.md) — API conventions
 - [`docs/testing-strategy.md`](docs/testing-strategy.md) — testing strategy
+- [`docs/release/phase-7-verification.md`](docs/release/phase-7-verification.md) —
+  release verification runbook and evidence
 - [`docs/rbac-matrix.md`](docs/rbac-matrix.md) — roles and permissions
 - [`docs/adr/`](docs/adr/) — architecture decision records
 - [`openspec/`](openspec/) — feature specifications

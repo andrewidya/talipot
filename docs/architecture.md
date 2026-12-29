@@ -96,6 +96,17 @@ and does not delay a restart. During shutdown the supervisor signals both roles,
 allows bounded time for active work, and terminates children that do not exit.
 Incomplete work can be reclaimed when its lease expires.
 
+Production delivery uses separate multi-stage images:
+
+- `backend/Dockerfile` builds the FastAPI runtime from `backend/uv.lock`, excludes
+  development dependencies, runs as UID `10001`, and exposes `/app/.data` as the
+  explicit writable mount.
+- `frontend/Dockerfile` builds the Vite assets with Node and serves them through
+  non-root Nginx on port `8080`.
+- The nightly/release workflow builds and scans both images. It currently does
+  not push them to a registry or deploy them; deployment remains an operator or
+  platform step after the release gates pass.
+
 Scaling:
 
 - `web` is stateless; sessions and jobs live in PostgreSQL.

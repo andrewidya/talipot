@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, master]
+
+permissions:
+  contents: read
+
+env:
+  TEST_DATABASE_URL: postgresql+psycopg://talipot:talipot_ci@localhost:5432/talipot_test
+
+jobs:
+  contract:
+    name: Contract generation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: cd backend && uv sync --frozen
+      - run: cd frontend && npm ci
+      - run: make generate
+      - run: git diff --exit-code -- contracts/openapi.yaml backend/talipot/schemas/generated/models.py frontend/src/api/generated/index.ts
+
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: talipot
+          POSTGRES_PASSWORD: talipot_ci
+          POSTGRES_DB: talipot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U talipot -d talipot_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v6
+      - run: cd backend && uv sync --frozen
+      - run: make lint-backend
+      - run: make db-migrate-check
+      - run: make coverage-backend
+      - run: make coverage-backend-security
+      - run: cd backend && uv run pytest -m "not performance and not slow"
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: cd frontend && npm ci
+      - run: cd frontend && npm run lint
+      - run: cd frontend && npm run typecheck
+      - run: cd frontend && npm run test:coverage
+      - run: cd frontend && npm run build
+
+  security:
+    name: Dependency and secret scans
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: cd frontend && npm ci
+      - run: cd frontend && npm audit --audit-level=high
+      - run: cd backend && uv sync --frozen
+      - name: Run pip-audit and validate the only approved exception
+        shell: bash
+        run: |
+          set +e
+          (cd backend && uv run pip-audit --format=json --output=pip-audit.json)
+          scan_status=$?
+          set -e
+          (cd backend && uv run python ../scripts/validate-security-exceptions.py \
+            --findings pip-audit.json)
+          if [ "$scan_status" -ne 0 ] && [ ! -s backend/pip-audit.json ]; then
+            exit "$scan_status"
+          fi
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true

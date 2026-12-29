@@ -1,0 +1,18 @@
+version: 1
+exceptions:
+  - package: Pillow
+    vulnerability: CVE-2026-137940
+    affected_version: 13.0.0
+    owner: Engineering Lead
+    approver: User/requester
+    approved_at: 2026-12-29
+    review_date: 2027-03-29
+    rationale: >
+      The release requires Pillow 13.0.0 for the current document-processing
+      dependency graph, and the approved remediation window is limited to 90
+      days while an upgrade is prepared and validated.
+    compensating_controls:
+      - Run dependency scanning normally and retain the raw finding.
+      - Restrict document processing to the hardened parser boundary and limits.
+      - Review this exception on 2027-03-29 and remove it after remediation.
+    removal_condition: Remove when a fixed Pillow version is available and validated.

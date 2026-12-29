@@ -280,6 +280,10 @@ Monitoring:
 - Run `pip-audit`, `npm audit`, Gitleaks, and container scans in CI.
 - Known dependency findings remain release-blocking unless a time-bounded,
   approved security exception explicitly documents the risk and mitigation.
+- The sole approved exception is `Pillow 13.0.0` / `CVE-2026-137940`,
+  owned by Engineering Lead, approved 2026-12-29, and reviewed by 2027-03-29.
+  `security/dependency-exceptions.yaml` is validated against raw pip-audit
+  output; unrelated or broader findings are never suppressed.
 - Build container images from pinned bases; run as non-root.
 - Do not accept user-supplied model identifiers in MVP.
 - Model cache is read-only at runtime.
@@ -291,6 +295,9 @@ Monitoring:
 - Database user cannot create extensions or alter schema at runtime.
 - Migrations run as a separate step.
 - Containers run as non-root with a read-only root filesystem where possible.
+- The backend image exposes `/app/.data` as its only explicit writable mount.
+  The frontend image serves on unprivileged port 8080 with security headers and
+  no writable application directory.
 - No debug mode in production.
 - Error responses do not expose stack traces.
 - Backups are encrypted and restore-tested.
