@@ -5,6 +5,7 @@ from time import monotonic, sleep
 
 import pytest
 from alembic.config import Config
+from release_fixtures import seed_release_fixtures
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -80,3 +81,8 @@ def wait_for_database_lock(db_session):
             sleep(0.01)
 
     return wait
+
+
+@pytest.fixture()
+def release_fixtures(db_session):
+    return seed_release_fixtures(db_session)

@@ -5,6 +5,7 @@
         db-migrate db-migrate-check db-migrate-down bootstrap-backend
 
 REVISION ?= -1
+TEST_DATABASE_URL ?= postgresql+psycopg://talipot:talipot_dev@localhost:5433/talipot_test
 
 generate:
 	npx @redocly/cli lint contracts/openapi.yaml
@@ -12,6 +13,7 @@ generate:
 		--input ../contracts/openapi.yaml \
 		--input-file-type openapi \
 		--output talipot/schemas/generated/models.py \
+		--disable-timestamp \
 		--output-model-type pydantic_v2.BaseModel
 	cd frontend && npx orval --config orval.config.ts
 
@@ -34,7 +36,9 @@ db-migrate:
 	cd backend && uv run alembic upgrade head
 
 db-migrate-check:
-	cd backend && uv run alembic check
+	cd backend && DATABASE_URL="$(TEST_DATABASE_URL)" uv run python -m talipot.core.release_checks
+	cd backend && DATABASE_URL="$(TEST_DATABASE_URL)" uv run alembic upgrade head
+	cd backend && DATABASE_URL="$(TEST_DATABASE_URL)" uv run alembic check
 
 db-migrate-down:
 	cd backend && uv run alembic downgrade $(REVISION)
@@ -81,6 +85,21 @@ dev-worker:
 
 test-backend:
 	cd backend && uv run pytest
+
+coverage-backend:
+	cd backend && uv run pytest -m "not performance" \
+		--cov=talipot --cov-report=term-missing --cov-report=json:coverage.json \
+		--cov-fail-under=85
+	cd backend && uv run python ../scripts/check-backend-coverage.py coverage.json
+
+coverage-backend-security:
+	cd backend && uv run pytest -m "not performance" \
+		--cov=talipot.core.security --cov=talipot.core.rbac \
+		--cov=talipot.services.auth --cov=talipot.services.api_keys \
+		--cov=talipot.services.ingestion --cov=talipot.services.embeddings \
+		--cov=talipot.services.parsers --cov=talipot.services.retrieval \
+		--cov-report=term-missing --cov-report=json:coverage-scoped.json
+	cd backend && uv run python ../scripts/check-backend-coverage.py coverage-scoped.json
 
 test-frontend:
 	cd frontend && npm run test

@@ -23,7 +23,7 @@ Related: `docs/architecture.md`, `docs/rbac-matrix.md`, `docs/security.md`,
 | MCP | pytest + httpx/subprocess | HTTP and stdio tools, auth, scopes | PR |
 | Frontend unit | Vitest + Testing Library | Components, states, forms | PR |
 | Frontend build | tsc, vite build | Types and bundling | PR |
-| E2E | Playwright (proposed) | Critical user flows | Nightly or P1 |
+| E2E | Playwright | Critical user flows and release states | Nightly and release |
 | Performance | pytest benchmark / custom timing | p95 latency, index usage | Nightly |
 | Security scans | pip-audit, npm audit, gitleaks, trivy | Dependencies, secrets, images | PR/nightly |
 | Migration | pytest + Alembic | Schema, indexes, extensions | PR |
@@ -234,7 +234,7 @@ Accessibility:
 - Contrast checks in `/_design`.
 - Add automated axe checks when tooling is installed.
 
-E2E (P1, Playwright):
+E2E (Playwright):
 
 - First-run setup.
 - Invite acceptance.
@@ -327,14 +327,13 @@ Nightly:
 ## 16. Coverage and Quality Gates
 
 - Backend line coverage >= 85%.
-- `talipot/services/authz`, retrieval, and ingestion >= 90%.
+- `auth-authorization`, retrieval, and ingestion scopes >= 90%.
 - Frontend component coverage >= 75%.
 - Coverage is a signal, not a substitute for the RBAC matrix.
 - No merge with failing tests, lint, typecheck, or build.
 - Flaky tests are quarantined with an issue and owner; no arbitrary sleeps.
 
-Tooling to add: `pytest-cov`, `@vitest/coverage-v8`, and optionally `msw`,
-`vitest-axe`, and Playwright.
+Tooling: `pytest-cov`, `@vitest/coverage-v8`, and Playwright.
 
 ## 16.1 Code Review Evidence
 
@@ -353,10 +352,13 @@ Tooling to add: `pytest-cov`, `@vitest/coverage-v8`, and optionally `msw`,
 ```bash
 make lint
 make test
+make generate
+make db-migrate-check
 cd backend && uv run pytest -m "not slow"
 cd backend && uv run pytest -m integration
 cd backend && uv run pytest -m mcp
 cd backend && uv run pytest -m slow
+cd backend && uv run pytest -m performance tests/performance/test_release_retrieval.py -q
 cd frontend && npm run test
 cd frontend && npm run lint && npm run typecheck && npm run build
 ```
@@ -374,19 +376,51 @@ Integration and MCP tests require `TEST_DATABASE_URL`. Unit-only runs use
 - `make lint` and `make test` pass.
 - No secrets, real customer data, or credentials in fixtures.
 
-## 19. Open Questions
+## 19. Phase 7 Release Gates
 
-- Playwright vs another E2E tool.
-- Testcontainers vs service containers.
-- Whether generated files are committed and diff-checked.
-- Real model tests in PR or nightly only.
-- Coverage thresholds after the first implementation.
-- MCP tool contract file vs OpenAPI component reuse.
-- Accessibility tooling choice.
-- Auth provider test strategy.
+Pull requests run contract generation, backend/frontend lint and tests,
+PostgreSQL-backed migration checks, coverage thresholds, dependency scans,
+Gitleaks, and filesystem Trivy scanning through `.github/workflows/ci.yml`.
+
+The nightly/release workflow runs synthetic Playwright journeys, provisions and
+smoke-tests the pinned embedding artifact, executes release-sized retrieval and
+`EXPLAIN` tests, and builds/scans both production images.
+
+Frontend E2E uses synthetic API responses only. Its artifact scan removes files
+containing API keys, CSRF tokens, invitation tokens, or document content. Raw
+security scan output remains visible; only the exact Pillow exception in
+`security/dependency-exceptions.yaml` may be accepted.
+
+Local E2E commands:
+
+```sh
+cd frontend && npm ci
+cd frontend && npx playwright install chromium
+cd frontend && npm run test:e2e
+cd frontend && npm run test:e2e:artifacts
+cd frontend && npm run test:coverage
+```
+
+The browser download and PostgreSQL/pgvector service are environment-dependent.
+Do not replace them with in-memory or SQLite fixtures.
+
+## 20. Resolved Release Decisions
+
+- Playwright is the E2E tool; Vitest remains the frontend component-test tool.
+- CI uses GitHub Actions PostgreSQL service containers with `pgvector/pgvector:pg16`.
+- Generated files are committed and checked after `make generate`.
+- Real model smoke tests and release-sized performance tests run nightly/release.
+- Coverage thresholds are backend 85%, security scopes 90%, and frontend 75%.
+- MCP request/response parity reuses the OpenAPI contract.
+- Accessibility automation remains a follow-up when the required tooling is installed.
+- Authentication tests use the repository's session and API-key fixtures.
 
 ## 20. Latest verification
 
-The archived `delete-document` implementation was verified with 314 backend tests
-and 84 frontend tests. OpenAPI generation/lint, backend/frontend lint, typecheck,
-frontend build, strict OpenSpec validation, and `git diff --check` passed.
+Phase 7 verification recorded 346 backend tests passed with 1 real-model smoke
+test skipped locally, 84 frontend tests passed, PostgreSQL migration checks,
+non-slow integration checks, production image smoke checks, and generated-contract
+parity. `npm audit` passed with zero findings; `pip-audit` contained only the
+approved Pillow exception. Gitleaks and Trivy were unavailable locally and remain
+release gaps. The change is archived at
+`openspec/changes/archive/2026-12-29-phase-7-mvp-hardening/`.
