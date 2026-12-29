@@ -251,6 +251,36 @@ def test_content_contract_declares_mutation_security_and_upload_failures() -> No
     assert "415" in document_upload["responses"]
 
 
+def test_document_delete_contract_is_session_and_csrf_protected() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    operation = contract["paths"]["/v1/documents/{document_id}"]["delete"]
+
+    assert operation["operationId"] == "deleteDocument"
+    assert operation["security"] == [{"sessionCookie": []}]
+    assert {parameter["$ref"] for parameter in operation["parameters"]} == {
+        "#/components/parameters/DocumentId",
+        "#/components/parameters/CsrfToken",
+    }
+    assert set(operation["responses"]) == {
+        "204",
+        "401",
+        "403",
+        "404",
+        "422",
+        "429",
+        "500",
+    }
+    assert operation["responses"]["429"]["$ref"] == "#/components/responses/RateLimited"
+    assert (
+        "Retry-After" in contract["components"]["responses"]["RateLimited"]["headers"]
+    )
+    runtime = app.openapi()["paths"]["/v1/documents/{document_id}"]["delete"]
+    assert runtime["responses"]["422"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ErrorEnvelope"
+    }
+    assert "Retry-After" in runtime["responses"]["429"]["headers"]
+
+
 def test_phase_three_contract_declares_ingestion_operations() -> None:
     contract = yaml.safe_load(CONTRACT_PATH.read_text())
     paths = contract["paths"]
@@ -378,6 +408,7 @@ def test_runtime_content_openapi_matches_contract_operations() -> None:
         ("/v1/documents", "get"),
         ("/v1/documents", "post"),
         ("/v1/documents/{document_id}", "get"),
+        ("/v1/documents/{document_id}", "delete"),
         ("/v1/documents/{document_id}/retry", "post"),
         ("/v1/documents/{document_id}/reindex", "post"),
         ("/v1/documents/{document_id}/chunks", "get"),

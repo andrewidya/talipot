@@ -25,9 +25,12 @@ tenant or endpoint.
 
 ### Requirement: Identical retries replay the committed response
 
-For supported mutations, a repeated request with the same scoped key and identical
-request hash SHALL replay the stored status and response body without executing the
-mutation again. Records SHALL expire after 24 hours.
+Identical retries with the same scoped key SHALL replay the stored status and body
+without re-executing the mutation. Records SHALL expire after
+`IDEMPOTENCY_TTL_HOURS` (default 24; range 1–168 hours). REST upload and MCP
+`ingest_text` retries SHALL return not found if the referenced document was
+hard-deleted. They MUST NOT return the stored payload, recreate the document, or
+change the key's original expiry.
 
 #### Scenario: Collection creation is retried
 
@@ -39,9 +42,19 @@ mutation again. Records SHALL expire after 24 hours.
 - **WHEN** a client retries a committed document upload with the same key and multipart payload
 - **THEN** the system returns the original response and creates no second document or job
 
+#### Scenario: REST upload replay references a deleted document
+
+- **WHEN** a client retries a committed REST upload with the same unexpired key and identical multipart payload after the document in the stored response has been hard-deleted
+- **THEN** the system returns a generic `404` without document metadata or a document `Location` header and creates no document, job, or raw object
+
+#### Scenario: MCP ingestion replay references a deleted document
+
+- **WHEN** a client retries MCP `ingest_text` with the same unexpired key and identical payload after the document in the stored result has been hard-deleted
+- **THEN** the tool returns a generic `not_found` error without document or job data and creates no document, job, or raw object
+
 #### Scenario: Expired key is reused
 
-- **WHEN** a client reuses a key after its 24-hour retention period
+- **WHEN** a client reuses a key after the retention period recorded when the key was reserved
 - **THEN** the system treats the request as a new operation subject to current validation
 
 ### Requirement: Payload mismatch returns a conflict
@@ -63,8 +76,9 @@ MUST NOT mutate any resource.
 ### Requirement: Idempotency reservations are transactionally safe
 
 Concurrent identical requests SHALL serialize so one request owns the mutation and
-later requests replay its committed result. If the owning transaction rolls back,
-the reservation SHALL not prevent a later request from executing.
+later requests replay its committed result, including the deleted-document
+exception. If the owning transaction rolls back, the reservation SHALL not
+prevent a later request from executing.
 
 #### Scenario: Concurrent identical uploads
 
@@ -90,8 +104,8 @@ headers, or full document content.
 ### Requirement: API-key creation supports tenant-scoped idempotency
 
 API-key creation SHALL support the existing `Idempotency-Key` semantics, scoped by
-tenant and route, with a 24-hour retention period. The idempotency record MUST NOT
-store the returned API-key secret.
+tenant and route, with the same configured retention period as other supported
+mutations. The idempotency record MUST NOT store the returned API-key secret.
 
 #### Scenario: API-key creation is retried
 

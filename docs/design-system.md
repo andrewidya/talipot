@@ -1,7 +1,7 @@
 # Design System — Talipot RAG
 
 Status: Draft
-Last updated: 2026-12-16
+Last updated: 2026-12-29
 Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/architecture.md`,
 `docs/api-conventions.md`, `docs/security.md`, `docs/testing-strategy.md`,
 `docs/design-tokens.md`
@@ -245,7 +245,7 @@ variants. Do not hand-author a parallel primitive.
 | Login | Centered card, no shell | Sign in | Email, password, error, workspace hint | Invalid credentials, locked/rate-limited, session expired |
 | Accept Invite | Centered card | Accept invitation | Workspace, role, ACL labels, expiry | Invalid, expired, already used, email mismatch |
 | Dashboard | Stat cards + two-column panels | Upload document | Ready/failed counts, queue depth, recent docs, query volume | No documents, worker backlog, partial metrics |
-| Documents | Filter bar + table + detail sheet | Upload | Status, collection, ACL, chunks, updated | Queued/processing/ready/failed, retry, delete |
+| Documents | Filter bar + table + detail sheet | Upload | Status, collection, ACL, chunks, updated | Queued/processing/ready/failed, retry, hard-delete |
 | Playground | Query panel + results | Run search | Query, filters, top-k, results, scores, latency | No results, ACL-filtered note, timeout, rate limit |
 | Collections | Table + create/edit dialog | New collection | Document count, chunk config, created | Empty, in use, delete blocked |
 | API Keys | Table + create dialog | Create key | Prefix, scopes, ACL roles, last used, expiry | One-time secret, revoked, expired, no keys |
@@ -263,6 +263,13 @@ variants. Do not hand-author a parallel primitive.
   labels they hold; admins see all labels with an administration marker.
 - The detail sheet shows metadata, chunk count, ingestion timeline, and a link to
   the chunk inspector. Chunk content is text, never HTML.
+- Owners/admins see a destructive Delete action for every tenant document.
+  Editors see it only when all document ACL labels are held by the session.
+  Viewers and API-key-authenticated clients never see the action.
+- The delete dialog states that metadata, ingestion data, and the private source
+  file are permanently removed. It uses server-confirmed mutation only, disables
+  duplicate submission, and presents safe `401`, `403`, `404`, and retryable
+  failure messages.
 
 ### 11.2 Playground
 
@@ -321,6 +328,8 @@ variants. Do not hand-author a parallel primitive.
 - Do not use optimistic updates for roles, ACL labels, API keys, or deletes.
 - Invalidate affected queries after success and show a short toast.
 - Destructive actions require a confirm dialog with the exact object name.
+- Hard-delete confirmation uses the destructive token, never optimistic row
+  removal, and refreshes the list/detail queries only after a `204` response.
 
 ### 12.4 Ingestion states
 

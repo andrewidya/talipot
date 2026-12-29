@@ -7,9 +7,8 @@ It provides document ingestion, indexing, scoped retrieval, citations, access
 control, and observability. Answer generation and chat orchestration are outside
 the product boundary.
 
-> Status: Pre-MVP. Phases 1 through 6 are complete, covering authentication,
-> content foundation, ingestion, retrieval, API keys, MCP access, and the admin
-> console. MVP hardening and the final security gate remain.
+> Status: Pre-MVP. Phases 1 through 6, the worker runtime, and hard-delete document
+> support are complete. MVP hardening and the final security gate remain.
 
 ## Current Status
 
@@ -30,8 +29,10 @@ Implemented:
 - Collections and Documents admin console pages
 - One worker supervisor running independent ingestion and document cleanup
   processes, with PostgreSQL-backed leases, retries, and bounded concurrency
-- Durable, tenant-scoped raw-object cleanup outbox and reconciler; the
-  document deletion endpoint is tracked separately
+- Hard-delete document endpoint with tenant/ACL authorization, CSRF protection,
+  audit events, ingestion-worker fencing, and dependent-data removal
+- Durable, tenant-scoped raw-object cleanup outbox and reconciler; deletion commits
+  cleanup intent atomically with database removal
 - PDF, DOCX, Markdown, HTML, and plain-text parsing with bounded execution
 - Deterministic chunking, atomic chunk replacement, and fixed-dimension embeddings
 - Retry, reindex, failure details, SQL-level chunk ACL filtering, and chunk inspection
@@ -55,6 +56,8 @@ Implemented:
 - Workspace Settings page with safe deployment values, CSRF-protected updates, and audit events
 - Cross-page operational freshness and partial-unavailable states
 - REST search success/failure telemetry without query or retrieved-content storage
+- Configurable idempotency retention (`IDEMPOTENCY_TTL_HOURS`, 24 hours by default)
+  with safe replay behavior after a referenced document is deleted
 
 Next planned for the MVP:
 
@@ -67,6 +70,8 @@ Phase 5 is archived at
 `openspec/changes/archive/2026-12-25-phase-6-admin-console/`.
 The worker runtime is archived at
 [`openspec/changes/archive/2026-12-28-worker-runtime/`](openspec/changes/archive/2026-12-28-worker-runtime/).
+Document deletion is archived at
+[`openspec/changes/archive/2026-12-29-delete-document/`](openspec/changes/archive/2026-12-29-delete-document/).
 
 ## Product Scope
 
@@ -226,6 +231,10 @@ storage directory. PostgreSQL holds both queues; no Redis service is required.
 See [worker configuration](docs/architecture.md#worker-configuration) for settings
 and defaults.
 
+Document deletion removes database records synchronously and queues raw-object
+deletion through the PostgreSQL cleanup outbox. Keep the API and worker pointed at
+the same database and storage path so cleanup can complete safely.
+
 ### 7. Start the frontend
 
 In another terminal:
@@ -286,6 +295,8 @@ The project treats the following as non-negotiable:
 - Auditability of administrative actions
 - Bounded uploads, queries, pagination, and expensive operations
 - Generic authentication and authorization errors
+- Hard-delete cleanup is tenant-scoped, audited, and fenced against late worker
+  completion
 
 See [`docs/security.md`](docs/security.md).
 

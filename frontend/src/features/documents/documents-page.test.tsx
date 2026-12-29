@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -6,11 +6,13 @@ import {
   useListAclLabels,
   useListCollections,
   useListDocuments,
+  useDeleteDocument,
   useReindexDocument,
   useRetryDocument,
 } from "@/api/generated"
 
 import { DocumentsPage } from "./documents-page"
+import { queryClient } from "@/lib/query-client"
 
 vi.mock("@/api/generated", () => ({
   useGetSession: vi.fn(),
@@ -25,8 +27,15 @@ vi.mock("@/api/generated", () => ({
   getGetDocumentQueryKey: vi.fn((documentId: string) => [`/v1/documents/${documentId}`]),
   useUploadDocument: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
   useGetDocument: vi.fn(() => ({ isPending: false, isError: false })),
+  useListDocumentChunks: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    data: { data: { items: [], next_cursor: null } },
+  })),
+  useGetDocumentChunk: vi.fn(() => ({ isPending: false, isError: false })),
   useRetryDocument: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
   useReindexDocument: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
+  useDeleteDocument: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
 }))
 
 const sessionMock = vi.mocked(useGetSession)
@@ -35,6 +44,7 @@ const collectionsMock = vi.mocked(useListCollections)
 const documentsMock = vi.mocked(useListDocuments)
 const retryMock = vi.mocked(useRetryDocument)
 const reindexMock = vi.mocked(useReindexDocument)
+const deleteMock = vi.mocked(useDeleteDocument)
 
 const document = {
   id: "document-1",
@@ -81,6 +91,11 @@ describe("DocumentsPage", () => {
       isError: false,
       mutate: vi.fn(),
     } as unknown as ReturnType<typeof useReindexDocument>)
+    deleteMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      mutate: vi.fn(),
+    } as unknown as ReturnType<typeof useDeleteDocument>)
   })
 
   it("renders the collection prerequisite and empty state", () => {
@@ -291,5 +306,146 @@ describe("DocumentsPage", () => {
 
     expect(screen.getByRole("button", { name: "Retrying…" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "Reindex" })).toBeDisabled()
+  })
+
+  it("shows a confirmed delete action for owners and invalidates through the generated mutation", () => {
+    const remove = vi.fn()
+    deleteMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      mutate: remove,
+    } as unknown as ReturnType<typeof useDeleteDocument>)
+    documentsMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [document], next_cursor: null }, status: 200 },
+    } as ReturnType<typeof useListDocuments>)
+
+    render(<DocumentsPage />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Handbook" }))
+    expect(screen.getByText("Delete Handbook?")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Delete document" }))
+
+    expect(remove).toHaveBeenCalledWith({ documentId: document.id })
+  })
+
+  it("shows delete for an editor only when all document labels are held", () => {
+    sessionMock.mockReturnValue({
+      isPending: false,
+      data: { data: { role: "editor", acl_roles: ["public"] } },
+    } as ReturnType<typeof useGetSession>)
+    documentsMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: {
+        data: {
+          items: [document, { ...document, id: "restricted", allowed_roles: ["public", "hr"] }],
+          next_cursor: null,
+        },
+        status: 200,
+      },
+    } as ReturnType<typeof useListDocuments>)
+
+    render(<DocumentsPage />)
+
+    expect(screen.getByRole("button", { name: "Delete Handbook" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Delete restricted" })).not.toBeInTheDocument()
+  })
+
+  it("disables delete confirmation while the mutation is pending and renders safe errors", () => {
+    deleteMock.mockReturnValue({
+      isPending: true,
+      isError: true,
+      error: { response: { status: 403 } },
+      mutate: vi.fn(),
+    } as unknown as ReturnType<typeof useDeleteDocument>)
+    documentsMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [document], next_cursor: null }, status: 200 },
+    } as ReturnType<typeof useListDocuments>)
+
+    render(<DocumentsPage />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Handbook" }))
+    expect(screen.getByText("Your role cannot delete this document.")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Deleting…" })).toBeDisabled()
+  })
+
+  it("closes the selected detail after successful deletion", async () => {
+    const remove = vi.fn()
+    deleteMock.mockImplementation((options) => {
+      const onSuccess = options?.mutation?.onSuccess
+      return {
+        isPending: false,
+        isError: false,
+        mutate: (variables: { documentId: string }) => {
+          remove(variables)
+          void onSuccess?.({} as never, variables, undefined, {} as never)
+        },
+      } as unknown as ReturnType<typeof useDeleteDocument>
+    })
+    documentsMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [document], next_cursor: null }, status: 200 },
+    } as ReturnType<typeof useListDocuments>)
+
+    render(<DocumentsPage />)
+
+    fireEvent.click(screen.getByText("Handbook"))
+    expect(screen.getByText("Metadata and ingestion information.")).toBeInTheDocument()
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue()
+    fireEvent.click(screen.getByRole("button", { name: "Delete Handbook" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete document" }))
+
+    await waitFor(() =>
+      expect(screen.queryByText("Metadata and ingestion information.")).not.toBeInTheDocument(),
+    )
+    expect(remove).toHaveBeenCalledWith({ documentId: document.id })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["/v1/documents"] })
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: [`/v1/documents/${document.id}`],
+    })
+    invalidate.mockRestore()
+  })
+
+  it("keeps a different document open when a pending deletion succeeds", async () => {
+    let finishDeletion: (() => Promise<unknown>) | undefined
+    deleteMock.mockImplementation((options) => {
+      return {
+        isPending: false,
+        isError: false,
+        mutate: (variables: { documentId: string }) => {
+          finishDeletion = async () =>
+            options?.mutation?.onSuccess?.({} as never, variables, undefined, {} as never)
+        },
+      } as unknown as ReturnType<typeof useDeleteDocument>
+    })
+    const otherDocument = { ...document, id: "document-2", title: "Runbook" }
+    documentsMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [document, otherDocument], next_cursor: null }, status: 200 },
+    } as ReturnType<typeof useListDocuments>)
+
+    render(<DocumentsPage />)
+    fireEvent.click(screen.getByText("Handbook"))
+    fireEvent.click(screen.getByRole("button", { name: "Delete Handbook" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete document" }))
+
+    const confirmation = screen.getByRole("dialog", { name: "Delete Handbook?" })
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Close" }))
+    const handbookDetail = await screen.findByRole("dialog", { name: "Handbook" })
+    fireEvent.click(within(handbookDetail).getByRole("button", { name: "Close" }))
+    fireEvent.click(await screen.findByText("Runbook"))
+
+    expect(finishDeletion).toBeDefined()
+    await act(async () => {
+      await finishDeletion?.()
+    })
+
+    expect(screen.getByRole("dialog", { name: "Runbook" })).toBeInTheDocument()
   })
 })

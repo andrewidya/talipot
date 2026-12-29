@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session
 
 from talipot.core.config import get_settings
@@ -16,6 +16,7 @@ from talipot.models.collection import Collection
 from talipot.models.document import Document
 from talipot.models.ingestion_job import IngestionJob
 from talipot.services.api_keys import require_api_key_scope, require_effective_read
+from talipot.services.cleanup_outbox import enqueue_cleanup_intent
 from talipot.services.cleanup_reconciler import lock_storage_key
 from talipot.services.storage import (
     DocumentStorage,
@@ -59,6 +60,13 @@ class UploadResult:
     document: Document
     deduplicated: bool
     stored: StoredObject | None
+
+
+@dataclass(frozen=True)
+class DeletedDocument:
+    document_id: UUID
+    collection_id: UUID
+    storage_key: str
 
 
 def _canonical_mime(filename: str, declared_mime: str | None, head: bytes) -> str:
@@ -321,6 +329,100 @@ def get_document(db: Session, *, principal: Principal, document_id: UUID) -> Doc
     if document is None:
         raise AppError("not_found", "Document not found.", 404)
     return document
+
+
+def ensure_replay_document_exists(
+    db: Session, *, tenant_id: UUID, response_body: dict[str, Any]
+) -> None:
+    try:
+        document_id = UUID(str(response_body["id"]))
+    except (KeyError, TypeError, ValueError) as error:
+        raise AppError("not_found", "Document not found.", 404) from error
+    if (
+        db.scalar(
+            select(Document.id).where(
+                Document.id == document_id,
+                Document.tenant_id == tenant_id,
+            )
+        )
+        is None
+    ):
+        raise AppError("not_found", "Document not found.", 404)
+
+
+def delete_document(
+    db: Session, *, principal: Principal, document_id: UUID
+) -> DeletedDocument:
+    if principal.is_api_key:
+        raise AppError("forbidden", "A console session is required.", 403)
+    require_role(principal, "owner", "admin", "editor")
+
+    eligible_conditions = [
+        Document.id == document_id,
+        Document.tenant_id == principal.tenant_id,
+    ]
+    if principal.role == "editor":
+        eligible_conditions.append(
+            Document.allowed_roles.contained_by(list(principal.acl_roles))
+        )
+
+    # Ingestion also locks the document before its job.
+    document = db.scalar(select(Document).where(*eligible_conditions).with_for_update())
+    if document is None:
+        if principal.role == "editor":
+            visible = db.scalar(
+                select(Document.id).where(
+                    Document.id == document_id,
+                    Document.tenant_id == principal.tenant_id,
+                    Document.allowed_roles.overlap(list(principal.acl_roles)),
+                )
+            )
+            if visible is not None:
+                raise AppError(
+                    "forbidden",
+                    "You do not have permission to delete this document.",
+                    403,
+                )
+        raise AppError("not_found", "Document not found.", 404)
+
+    job = db.scalar(
+        select(IngestionJob)
+        .where(
+            IngestionJob.document_id == document.id,
+            IngestionJob.tenant_id == principal.tenant_id,
+        )
+        .with_for_update()
+    )
+    deleted = DeletedDocument(
+        document_id=document.id,
+        collection_id=document.collection_id,
+        storage_key=document.storage_key,
+    )
+    try:
+        if job is not None:
+            db.expunge(job)
+        deleted_rows = db.execute(
+            delete(Document)
+            .where(
+                Document.id == deleted.document_id,
+                Document.tenant_id == principal.tenant_id,
+            )
+            .execution_options(synchronize_session="fetch")
+        )
+        if deleted_rows.rowcount != 1:
+            raise AppError("not_found", "Document not found.", 404)
+        db.flush()
+        enqueue_cleanup_intent(
+            db,
+            tenant_id=principal.tenant_id,
+            document_id=deleted.document_id,
+            storage_key=deleted.storage_key,
+        )
+        db.flush()
+    except Exception:
+        db.rollback()
+        raise
+    return deleted
 
 
 def cleanup_uncommitted_storage(

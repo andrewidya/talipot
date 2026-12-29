@@ -24,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { DocumentDetailSheet } from "@/features/documents/document-detail-sheet"
+import { DocumentDeleteDialog } from "@/features/documents/document-delete-dialog"
 import { DocumentProcessingActions } from "@/features/documents/document-processing-actions"
 import { UploadDocumentDialog } from "@/features/documents/upload-document-dialog"
 import { IngestionStatusBadge } from "@/components/rag/ingestion-status-badge"
@@ -101,11 +102,15 @@ function DocumentsLoading() {
 function DocumentsTable({
   documents,
   role,
+  sessionAclRoles,
   onSelect,
+  onDeleted,
 }: {
   documents: Document[]
   role?: Role
+  sessionAclRoles: string[]
   onSelect: (document: Document) => void
+  onDeleted: (documentId: string) => void
 }) {
   return (
     <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
@@ -144,7 +149,15 @@ function DocumentsTable({
                 {new Date(document.created_at).toLocaleDateString()}
               </TableCell>
               <TableCell onClick={(event) => event.stopPropagation()}>
-                <DocumentProcessingActions document={document} role={role} />
+                <div className="flex flex-wrap justify-end gap-2">
+                  <DocumentProcessingActions document={document} role={role} />
+                  <DocumentDeleteDialog
+                    document={document}
+                    role={role}
+                    sessionAclRoles={sessionAclRoles}
+                    onDeleted={onDeleted}
+                  />
+                </div>
               </TableCell>
             </TableRow>
           ))}
@@ -192,6 +205,10 @@ export function DocumentsPage() {
   useEffect(() => {
     if (!hasActiveDocuments) statusPollCount.current = 0
   }, [hasActiveDocuments])
+
+  function handleDocumentDeleted(documentId: string) {
+    setSelected((current) => (current?.id === documentId ? null : current))
+  }
 
   if (documents.isPending || collections.isPending || aclLabels.isPending || session.isPending) {
     return <DocumentsLoading />
@@ -265,7 +282,13 @@ export function DocumentsPage() {
           </p>
         </div>
       ) : (
-        <DocumentsTable documents={documentItems} role={role} onSelect={setSelected} />
+        <DocumentsTable
+          documents={documentItems}
+          role={role}
+          sessionAclRoles={sessionAclRoles}
+          onSelect={setSelected}
+          onDeleted={handleDocumentDeleted}
+        />
       )}
       <UploadDocumentDialog
         collections={collectionItems}
@@ -276,6 +299,9 @@ export function DocumentsPage() {
       <DocumentDetailSheet
         document={selected}
         open={selected !== null}
+        role={role}
+        sessionAclRoles={sessionAclRoles}
+        onDeleted={handleDocumentDeleted}
         onOpenChange={(open) => !open && setSelected(null)}
       />
     </main>

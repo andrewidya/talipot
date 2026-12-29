@@ -17,12 +17,19 @@ the backend.
 ## Features
 
 - Login, invitations, workspace members, roles, and ACL labels
-- Collections and documents with upload, processing, retry, reindex, and chunk inspection
+- Collections and documents with upload, processing, retry, reindex, chunk inspection,
+  and CSRF-protected hard-delete with destructive confirmation
 - Retrieval Playground with collection filters, top-k, reranking, scores, and citations
 - API Keys with owner/admin management, one-time secret reveal, scopes, ACL roles,
   expiry, revocation, and safe error states
 - MCP Connections with Streamable HTTP and stdio configuration guidance using
   `${TALIPOT_API_KEY}` placeholders only
+
+Document deletion is server-authorized. Owners and admins see the delete action for
+tenant documents; editors see it only when every document ACL label is held by the
+current session. Viewers and API keys never receive a delete action. Successful
+deletion invalidates the documents list and detail cache; `401`, `403`, `404`, and
+generic server failures use safe, actionable messages.
 
 ## Development
 
@@ -71,3 +78,4 @@ permission-denied, expired-session, and mutation-pending states where applicable
 - Render document and user-controlled content as text.
 - Treat role checks as UX only; backend authorization remains mandatory.
 - Handle `401` by clearing session-dependent state and redirecting to sign-in.
+- Destructive document actions require explicit confirmation and are never optimistic.

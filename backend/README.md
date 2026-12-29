@@ -2,7 +2,7 @@
 
 FastAPI backend for the multi-tenant Talipot RAG API. It owns authentication,
 authorization, collections, document ingestion, retrieval, API keys, MCP, audit
-events, and PostgreSQL-backed worker jobs.
+events, hard-delete document lifecycle, and PostgreSQL-backed worker jobs.
 
 ## Stack
 
@@ -49,11 +49,29 @@ Provision the pinned embedding artifact before starting the API or worker:
 uv run python -m talipot.core.model_artifacts
 ```
 
-Run the ingestion worker in a separate process:
+Run the ingestion and cleanup supervisor in a separate process:
 
 ```bash
 uv run python -m talipot.workers.main
 ```
+
+## Document deletion
+
+`DELETE /v1/documents/{document_id}` is available only to a CSRF-protected console
+session. Owners and admins can delete any document in their tenant; editors can
+delete only documents whose complete ACL label set they hold. API keys, viewers,
+and hidden resources are denied without mutation.
+
+The endpoint hard-deletes the document, chunks, and ingestion job, writes a
+`document.deleted` audit event, and persists a raw-object cleanup intent in the
+same database transaction. It returns `204` after commit. Late ingestion workers
+are fenced from recreating deleted records; the cleanup worker retries storage
+deletion independently.
+
+Idempotency records are scoped by tenant and route. Set `IDEMPOTENCY_TTL_HOURS`
+to configure retention from 1 to 168 hours; the default is 24 hours. Replaying an
+upload or MCP ingestion result after its document was deleted returns a generic
+not-found response and never recreates the document.
 
 ## API Keys and MCP
 

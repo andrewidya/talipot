@@ -12,7 +12,11 @@ from talipot.core.errors import AppError
 from talipot.core.rbac import Principal
 from talipot.models.ingestion_job import IngestionJob
 from talipot.services.api_keys import require_api_key_scope, validate_api_key_acl
-from talipot.services.documents import prepare_upload, upload_document
+from talipot.services.documents import (
+    ensure_replay_document_exists,
+    prepare_upload,
+    upload_document,
+)
 from talipot.services.idempotency import complete, hash_payload, reserve
 from talipot.services.storage import LocalFileStorage, cleanup_upload
 
@@ -83,6 +87,11 @@ def ingest_text(
         request_hash=hash_payload(request_payload),
     )
     if reservation and reservation.replay:
+        ensure_replay_document_exists(
+            db,
+            tenant_id=principal.tenant_id,
+            response_body=reservation.record.response_body,
+        )
         return reservation.record.response_body
 
     prepared = None

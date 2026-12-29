@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from talipot.core.config import get_settings
 from talipot.core.errors import AppError
 from talipot.models.idempotency_key import IdempotencyKey
 from talipot.models.tenant import Tenant
@@ -86,7 +87,8 @@ def test_blank_idempotency_keys_are_rejected(db_session, key: str) -> None:
         )
 
 
-def test_expired_idempotency_key_can_be_reused(db_session) -> None:
+def test_expired_idempotency_key_can_be_reused(db_session, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "idempotency_ttl_hours", 3)
     tenant = Tenant(name="Idempotency Expiry", slug="idempotency-expiry")
     db_session.add(tenant)
     db_session.flush()
@@ -103,6 +105,7 @@ def test_expired_idempotency_key_can_be_reused(db_session) -> None:
     )
     db_session.commit()
 
+    before = datetime.now(UTC)
     replacement = reserve(
         db_session,
         tenant_id=tenant.id,
@@ -112,6 +115,11 @@ def test_expired_idempotency_key_can_be_reused(db_session) -> None:
     )
     assert replacement is not None
     assert replacement.replay is False
+    assert (
+        before + timedelta(hours=3)
+        <= replacement.record.expires_at
+        <= (datetime.now(UTC) + timedelta(hours=3))
+    )
 
 
 def test_idempotency_reservation_rolls_back_with_transaction(db_session) -> None:

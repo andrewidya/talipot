@@ -1,4 +1,4 @@
-import { useGetDocument, type Document } from "@/api/generated"
+import { useGetDocument, type Document, type Role } from "@/api/generated"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Sheet,
@@ -9,14 +9,26 @@ import {
 } from "@/components/ui/sheet"
 import { IngestionStatusBadge } from "@/components/rag/ingestion-status-badge"
 import { DocumentChunkInspector } from "@/features/documents/document-chunk-inspector"
+import { DocumentDeleteDialog } from "@/features/documents/document-delete-dialog"
+import { canDeleteDocument } from "@/features/documents/document-permissions"
 
 type DocumentDetailSheetProps = {
   document: Document | null
   open: boolean
+  role?: Role
+  sessionAclRoles?: string[]
+  onDeleted?: (documentId: string) => void
   onOpenChange: (open: boolean) => void
 }
 
-export function DocumentDetailSheet({ document, open, onOpenChange }: DocumentDetailSheetProps) {
+export function DocumentDetailSheet({
+  document,
+  open,
+  role,
+  sessionAclRoles = [],
+  onDeleted = () => undefined,
+  onOpenChange,
+}: DocumentDetailSheetProps) {
   const detail = useGetDocument(document?.id ?? "", {
     query: { enabled: open && document !== null, retry: false },
   })
@@ -30,6 +42,14 @@ export function DocumentDetailSheet({ document, open, onOpenChange }: DocumentDe
         <SheetHeader>
           <SheetTitle>{selected?.title ?? "Document details"}</SheetTitle>
           <SheetDescription>Metadata and ingestion information.</SheetDescription>
+          {selected && canDeleteDocument(selected, role, sessionAclRoles) && (
+            <DocumentDeleteDialog
+              document={selected}
+              role={role}
+              sessionAclRoles={sessionAclRoles}
+              onDeleted={onDeleted}
+            />
+          )}
         </SheetHeader>
         <div className="space-y-6 px-4 pb-6">
           {detail.isPending && <Skeleton className="h-48 w-full" />}

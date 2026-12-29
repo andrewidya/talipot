@@ -17,6 +17,9 @@ from talipot.models.document import Document
 from talipot.models.ingestion_job import IngestionJob
 from talipot.services.api_keys import require_api_key_scope
 
+# Match deletion's document-before-job lock order in PostgreSQL.
+_DOCUMENT_JOB_LOCK_ORDER: Final = (Document, IngestionJob)
+
 
 @dataclass(frozen=True, slots=True)
 class JobLease:
@@ -179,7 +182,7 @@ def _lease_query(
             IngestionJob.lease_expires_at > now,
         )
     )
-    return query.with_for_update() if lock else query
+    return query.with_for_update(of=_DOCUMENT_JOB_LOCK_ORDER) if lock else query
 
 
 def _clear_lease(job: IngestionJob) -> None:
@@ -221,7 +224,7 @@ def _stale_jobs_query(
         )
         .where(*conditions)
         .order_by(IngestionJob.lease_expires_at, IngestionJob.id)
-        .with_for_update(skip_locked=True)
+        .with_for_update(of=_DOCUMENT_JOB_LOCK_ORDER, skip_locked=True)
     )
 
 
@@ -310,7 +313,7 @@ def _queued_job_query(*, tenant_id: UUID | None, now: datetime, max_attempts: in
         .where(*conditions)
         .order_by(IngestionJob.run_after, IngestionJob.id)
         .limit(1)
-        .with_for_update(skip_locked=True)
+        .with_for_update(of=_DOCUMENT_JOB_LOCK_ORDER, skip_locked=True)
     )
 
 
@@ -632,7 +635,7 @@ def request_reprocessing(
             ),
         )
         .where(*conditions)
-        .with_for_update()
+        .with_for_update(of=_DOCUMENT_JOB_LOCK_ORDER)
     ).first()
     if row is None:
         raise AppError("not_found", "Document not found.", 404)

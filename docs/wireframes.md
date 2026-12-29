@@ -1,7 +1,7 @@
 # Wireframes — Talipot RAG Admin Console
 
 Status: Draft
-Last updated: 2026-12-25
+Last updated: 2026-12-29
 Related: `docs/design-system.md`, `docs/design-tokens.md`,
 `docs/rbac-matrix.md`, `docs/api-conventions.md`
 
@@ -55,7 +55,7 @@ Shell rules:
 | Login | Yes | Redirect | Redirect | Redirect | Redirect |
 | Accept Invite | Yes, with valid token | Yes | Yes | Yes | Yes |
 | Dashboard | No | Read | Read | Read | Read |
-| Documents | No | Read visible docs | Create/update visible docs | Manage metadata + ACL | Manage metadata + ACL |
+| Documents | No | Read visible docs | Create/update/delete ACL-contained docs | Manage metadata + ACL + delete | Manage metadata + ACL + delete |
 | Playground | No | Search own ACL | Search own ACL | Search own ACL | Search own ACL |
 | Collections | No | Read | Read | Create/update/delete | Create/update/delete |
 | API Keys | No | No | No | Manage | Manage |
@@ -186,6 +186,7 @@ Detail sheet (opens from row):
 │ Ingestion timeline           │
 │ ACL labels                   │
 │ [Inspect chunks] [Retry]     │
+│ [Delete]                     │
 └──────────────────────────────┘
 ```
 
@@ -198,6 +199,12 @@ Detail sheet (opens from row):
   editing of ACL for editors.
 - Detail sheet: metadata, ingestion timeline, chunk count, chunk inspector,
   retry, delete. ACL changes are admin/owner only and confirmed.
+- Delete opens a destructive confirmation dialog naming the document and stating
+  that metadata, ingestion data, and the private source file are permanently
+  removed. Editors see the action only when every document ACL label is held.
+- During deletion the confirm button is disabled. On `204`, close the dialog,
+  invalidate list/detail data, and remove the row. `403`, `404`, and session
+  expiry use safe messages without exposing hidden resources.
 - Upload progress is per file. Failed files show reason and retry.
 - Empty state: "No documents yet." with Upload action.
 - Filtered-empty: "No documents match these filters." with Clear filters.

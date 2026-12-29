@@ -1,7 +1,7 @@
 # Architecture
 
 Status: Active
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/api-conventions.md`
 
 ## 1. Context
@@ -124,7 +124,7 @@ Every tenant-owned table carries `tenant_id` and is indexed by it.
 | `worker_heartbeats` | `worker_id`, `role`, `status`, `capacity`, `last_heartbeat_at`, `restart_count`, `last_failure_code`, `last_failure_at` | Deployment-level process health |
 | `api_keys` | `id`, `tenant_id`, `name`, `prefix`, `secret_hash`, `scopes`, `acl_roles`, `last_used_at`, `expires_at`, `revoked_at` | Secret shown once |
 | `audit_events` | `id`, `tenant_id`, `actor_type`, `actor_id`, `action`, `resource_type`, `resource_id`, `result`, `request_id`, `ip`, `user_agent`, `metadata` | Append-only |
-| `idempotency_keys` | `tenant_id`, `route`, `key`, `request_hash`, `response_status`, `response_body`, `expires_at` | 24-hour TTL |
+| `idempotency_keys` | `tenant_id`, `route`, `key`, `request_hash`, `response_status`, `response_body`, `expires_at` | Configured TTL; 24 hours by default |
 
 ACL storage:
 
@@ -213,6 +213,21 @@ against concurrent uploads. A missing or still-shared object completes the
 intent without retrying. Storage failures return the intent to `pending` with
 bounded backoff, and an expired lease can be reclaimed. Stale lease tokens
 cannot complete a newer claim.
+
+### Document deletion
+
+The session-only `DELETE /v1/documents/{document_id}` path authorizes at the
+document query boundary, then locks the document followed by its ingestion job.
+This matches ingestion finalization and prevents a delete/finalization deadlock.
+
+One transaction removes the document and dependent rows, records the
+`document.deleted` audit event, and inserts one tenant/document cleanup intent.
+The raw object is deleted asynchronously. A failed cleanup does not restore
+database records; the intent remains retryable.
+
+Deletion fences late workers by locking the same document/job pair and checking
+that the document still exists before finalization. A worker that loses the race
+must not recreate metadata or chunks.
 
 ## 7. Retrieval Pipeline
 
@@ -426,6 +441,7 @@ document storage.
 | `CLEANUP_LEASE_SECONDS` | 300 | Cleanup claim duration |
 | `CLEANUP_RETRY_BASE_SECONDS` | 30 | Initial cleanup retry delay |
 | `CLEANUP_RETRY_MAX_SECONDS` | 3600 | Maximum cleanup retry delay |
+| `IDEMPOTENCY_TTL_HOURS` | 24 | Retention for scoped idempotency records (1–168) |
 
 ### Migrations
 

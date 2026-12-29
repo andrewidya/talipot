@@ -4879,6 +4879,122 @@ export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, 
 
 
 
+export type deleteDocumentResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteDocumentResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type deleteDocumentResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deleteDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteDocumentResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type deleteDocumentResponse429 = {
+  data: RateLimitedResponse
+  status: 429
+}
+
+export type deleteDocumentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type deleteDocumentResponseSuccess = (deleteDocumentResponse204) & {
+  headers: Headers;
+};
+export type deleteDocumentResponseError = (deleteDocumentResponse401 | deleteDocumentResponse403 | deleteDocumentResponse404 | deleteDocumentResponse422 | deleteDocumentResponse429 | deleteDocumentResponse500) & {
+  headers: Headers;
+};
+
+export type deleteDocumentResponse = (deleteDocumentResponseSuccess | deleteDocumentResponseError)
+
+export const getDeleteDocumentUrl = (documentId: string,) => {
+
+
+
+
+  return `/v1/documents/${documentId}`
+}
+
+/**
+ * @summary Permanently delete a document
+ */
+export const deleteDocument = async (documentId: string, options?: Parameters<typeof customInstance>[1]): Promise<deleteDocumentResponse> => {
+
+  return customInstance<deleteDocumentResponse>(getDeleteDocumentUrl(documentId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteDocumentMutationKey = () => ['deleteDocument'] as const;
+
+export const getDeleteDocumentMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDocument>>, TError,DeleteDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteDocument>>, TError,DeleteDocumentMutationVariables, TContext> => {
+
+const mutationKey = getDeleteDocumentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDocument>>, DeleteDocumentMutationVariables> = (props) => {
+          const {documentId} = props ?? {};
+
+          return  deleteDocument(documentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDocument>>>
+
+    export type DeleteDocumentMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>
+    export type DeleteDocumentMutationVariables = {documentId: string}
+
+    /** @summary Permanently delete a document */
+export const useDeleteDocument = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDocument>>, TError,DeleteDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteDocument>>,
+        TError,
+        DeleteDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteDocumentMutationOptions(options), queryClient);
+    }
+
 export type retryDocumentResponse202 = {
   data: DocumentProcessingResponse
   status: 202

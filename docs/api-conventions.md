@@ -1,7 +1,7 @@
 # API Conventions
 
 Status: Active
-Last updated: 2026-12-24
+Last updated: 2026-12-29
 Related: `contracts/openapi.yaml`, `docs/architecture.md`, `docs/rbac-matrix.md`
 
 ## 1. Principles
@@ -224,18 +224,25 @@ Validation errors put field-level details in `error.details`.
 
 - `Idempotency-Key` is supported on create and ingest endpoints.
 - Scope: tenant + route + key.
-- TTL: 24 hours.
+- TTL: `IDEMPOTENCY_TTL_HOURS`, default 24 hours, accepted range 1–168 hours.
 - Same key with a different payload returns `409`.
 - Concurrent identical requests are serialized; later requests replay the first
   committed response.
 - If the owning transaction rolls back, a later request may execute normally.
 - API-key creation replays safe metadata and never discloses its one-time secret a
   second time.
+- REST upload and MCP `ingest_text` replay returns generic not-found when the
+  document in the stored result was hard-deleted. The stored payload is not
+  returned and the document is not recreated.
 - Document upload deduplicates by `(tenant_id, collection_id, content_hash)`.
 - A duplicate upload returns the existing document with `deduplicated: true`.
 - Reindex while a job is active returns `202` with the active job.
-- `DELETE` is idempotent within the tenant; missing same-tenant resources return
-  `204`, cross-tenant resources return `404`.
+- `DELETE` is a hard delete for documents. Missing same-tenant and cross-tenant
+  resources return `404`; a committed deletion is not replayed and does not create
+  another audit event or cleanup intent.
+- Document deletion requires a CSRF-protected console session. Owners/admins may
+  delete any tenant document; editors may delete only documents whose complete
+  `allowed_roles` set is contained by their ACL roles. API keys are rejected.
 
 ## 10. Uploads
 

@@ -26,6 +26,7 @@ export const AUDIT_ACTION_OPTIONS = [
   "collection.updated",
   "collection.deleted",
   "document.deduplicated",
+  "document.deleted",
   "document.ingestion_failed",
   "document.ingestion_ready",
   "document.ingestion_retry",

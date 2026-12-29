@@ -1,7 +1,7 @@
 # Testing Strategy
 
 Status: Active
-Last updated: 2026-12-25
+Last updated: 2026-12-29
 Related: `docs/architecture.md`, `docs/rbac-matrix.md`, `docs/security.md`,
 `docs/api-conventions.md`
 
@@ -75,7 +75,8 @@ API and database:
 - Member role and ACL changes, escalation denial.
 - API key create, list, revoke, last-used, scope enforcement.
 - Collection CRUD and embedding model change restrictions.
-- Document upload, metadata visibility, ACL update restrictions, delete.
+- Document upload, metadata visibility, ACL update restrictions, and hard-delete
+  behavior in every ingestion state.
 - Pagination, sorting allowlist, idempotency key behavior.
 - Error envelopes and status codes.
 - Observability summary role scoping, bounded windows, partial sections, worker
@@ -99,6 +100,12 @@ RBAC:
 - Test `owner`/`admin` ACL no-bypass behavior.
 - Test editor cannot broaden ACL or mutate hidden documents.
 - Test metadata visibility does not grant chunk access.
+- Test owner/admin deletion, editor ACL-contained deletion, viewer/API-key denial,
+  missing/hidden/cross-tenant `404`, and missing-CSRF `403`.
+- Test deletion audit success/denial redaction and rollback when audit or cleanup
+  intent persistence fails.
+- Test concurrent deletion, exactly-one cleanup intent, and no second success
+  audit event after a committed delete.
 
 ## 6. Ingestion and Worker Tests
 
@@ -126,8 +133,9 @@ Worker runtime and document cleanup:
   safely, and a failed upload does not delete bytes reused by a concurrent upload.
 - Worker failure reporting remains visible during backoff without exposing
   storage keys, document content, or secrets.
-- Verify that the separate deletion flow persists the cleanup intent atomically
-  with document removal when the `delete-document` change is integrated.
+- Verify that deletion persists the cleanup intent atomically with document
+  removal, fences late ingestion completion, and leaves failed cleanup intents
+  retryable.
 
 ## 7. Retrieval Tests
 
@@ -251,6 +259,8 @@ Map each threat in `docs/security.md` to a test:
 - XSS rendering of chunk content.
 - MCP auth bypass and tool scope.
 - Audit event emission for admin actions and denials.
+- Hard-delete authorization, CSRF, idempotent replay after deletion, cleanup
+  outbox atomicity, shared-object safety, and worker fencing.
 - Operational summary and worker heartbeat redaction and role-scope tests.
 - Dependency, secret, and container scans.
 
@@ -374,3 +384,9 @@ Integration and MCP tests require `TEST_DATABASE_URL`. Unit-only runs use
 - MCP tool contract file vs OpenAPI component reuse.
 - Accessibility tooling choice.
 - Auth provider test strategy.
+
+## 20. Latest verification
+
+The archived `delete-document` implementation was verified with 314 backend tests
+and 84 frontend tests. OpenAPI generation/lint, backend/frontend lint, typecheck,
+frontend build, strict OpenSpec validation, and `git diff --check` passed.

@@ -875,6 +875,30 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [documents]
+      operationId: deleteDocument
+      summary: Permanently delete a document
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Document and dependent ingestion data were deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/documents/{document_id}/retry:
     post:
       tags: [documents]

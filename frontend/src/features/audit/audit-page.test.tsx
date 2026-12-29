@@ -180,6 +180,30 @@ describe("AuditPage", () => {
 
     const listbox = await screen.findByRole("listbox")
     expect(within(listbox).getAllByRole("option")).toHaveLength(AUDIT_ACTION_OPTIONS.length)
+    expect(within(listbox).getByRole("option", { name: "document.deleted" })).toBeInTheDocument()
+  })
+
+  it("submits document.deleted as a complete action value", async () => {
+    const user = userEvent.setup()
+    vi.mocked(useListAuditEvents).mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { items: [], next_cursor: null } },
+    } as never)
+
+    render(<AuditPage />)
+
+    const actionInput = screen.getByRole("combobox", { name: "Filter action" })
+    await user.click(actionInput)
+    await user.type(actionInput, "document.deleted")
+    await user.click(await screen.findByRole("option", { name: "document.deleted" }))
+
+    await waitFor(() =>
+      expect(vi.mocked(useListAuditEvents)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: "document.deleted" }),
+        expect.anything(),
+      ),
+    )
   })
 
   it("keeps Actor ID exact-match behavior", () => {

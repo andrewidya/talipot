@@ -1,7 +1,7 @@
 # Security
 
 Status: Active
-Last updated: 2026-12-24
+Last updated: 2026-12-29
 Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/architecture.md`,
 `docs/api-conventions.md`, `docs/testing-strategy.md`
 
@@ -34,6 +34,8 @@ These must never be violated. A change that breaks one is a release blocker.
 10. Editors cannot broaden ACL labels or mutate hidden documents.
 11. API keys are tenant-bound, scoped, hashed at rest, and revocable.
 12. Administrative actions and authorization denials are audited.
+13. Hard deletion removes dependent database records transactionally and never
+    allows a late worker to recreate them.
 
 ## 4. Assets
 
@@ -91,6 +93,8 @@ Trust boundaries:
 | Storage exposure | Bucket or directory is publicly readable | Private bucket, least-privilege credentials, no listing | Deployment checklist |
 | Expensive query DoS | Huge `top_k`, long query, rerank abuse | Limits, rate limits, candidate caps | Rate limit and validation tests |
 | Tenant enumeration | Different responses reveal other tenants | Uniform 404 for cross-tenant IDs | API tests |
+| Delete/worker race | Ingestion completion runs after a document delete | Shared document/job lock order and worker fencing | Concurrency tests |
+| Orphaned raw object | Database deletion commits before storage deletion | Durable cleanup outbox with leases and retries | Cleanup failure tests |
 
 ## 7. Authentication
 
@@ -172,7 +176,13 @@ At rest:
 
 Deletion and retention:
 
-- Document deletion removes metadata, chunks, jobs, and the raw object.
+- Document deletion hard-deletes metadata, chunks, and ingestion jobs in one
+  transaction, writes a tenant-scoped audit event, and persists a raw-object
+  cleanup intent in that transaction.
+- Raw-object deletion is asynchronous and retryable. A cleanup failure never
+  restores deleted database records or makes the document readable again.
+- The cleanup reconciler checks for other references to a shared storage key before
+  deleting bytes. Stale cleanup leases cannot complete a newer claim.
 - Audit events are retained 90 days by default.
 - Backups expire per infrastructure retention policy.
 - No soft delete in MVP; audit preserves the action record.

@@ -1,7 +1,8 @@
 # Talipot RAG MVP Roadmap
 
 This roadmap is the implementation sequence for the MVP. It turns the product,
-architecture, security, and testing requirements into an executable plan.
+architecture, security, and testing requirements into an executable plan. The
+latest completed work includes hard-delete document lifecycle integration.
 
 ## Current State
 
@@ -18,7 +19,7 @@ Phase 2, `phase-2-content-foundation`, is complete and archived:
 - Tenant-scoped collections and documents with chunking configuration, multipart
   upload, metadata, ACL assignment, and audit events.
 - Upload safety, private local storage abstraction, SHA-256 deduplication, and
-  24-hour idempotency.
+  configurable idempotency (24-hour default).
 - Collections and Documents frontend pages with upload progress, duplicate, error,
   forbidden, and metadata states.
 - OpenAPI contract updates, migrations, generated clients, and backend/frontend tests.
@@ -325,9 +326,20 @@ References: `docs/product.md` MVP Scope, `docs/state-matrix.md`,
 - The dashboard reports worker roles, restarts, safe failure metadata, and
   current-tenant cleanup queue health for owners and admins.
 
-`delete-document` is a separate change that writes cleanup intents from the
-document deletion transaction. Verify deletion-to-outbox integration before
-archiving that change.
+`delete-document` is complete and archived at
+`openspec/changes/archive/2026-12-29-delete-document/`.
+
+- Hard-delete endpoint for queued, processing, ready, and failed documents.
+- Session/CSRF enforcement, owner/admin authorization, and editor ACL containment.
+- Atomic document/job/chunk removal, deletion audit event, and cleanup-outbox intent.
+- Document/job lock ordering and worker fencing prevent late ingestion recreation.
+- REST and MCP idempotency replay returns not-found after the referenced document
+  is deleted; API-key creation replay never returns its secret.
+- Documents UI includes ACL-aware destructive confirmation and safe failure states.
+
+Verification: 314 backend tests and 84 frontend tests passed; OpenAPI generation
+and lint, `make lint`, frontend build, strict OpenSpec validation, and
+`git diff --check` passed.
 
 ## Phase 7: MVP Hardening and Release
 
@@ -355,11 +367,14 @@ The first MVP is complete when:
 - An editor can create a collection and upload a supported document.
 - The worker processes the document into searchable chunks.
 - Duplicate uploads are idempotent.
+- Authorized operators can hard-delete documents, and raw-object cleanup is
+  durable and retryable.
 - Failed documents can be retried and reindexed.
 - Hybrid search returns scores and valid citations.
 - Tenant and ACL filtering occur in SQL before ranking.
 - API keys can execute permitted REST and MCP read/ingest operations.
-- Admin actions, authorization denials, ingestion, and MCP calls are audited.
+- Admin actions, authorization denials, ingestion, document deletion, and MCP
+  calls are audited.
 - Contract, migration, lint, test, build, security, and performance gates pass.
 - No confirmed cross-tenant exposure exists.
 

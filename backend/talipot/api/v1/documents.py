@@ -54,6 +54,8 @@ from talipot.services.chunks import get_chunk, is_document_content_visible, list
 from talipot.services.documents import (
     PreparedUpload,
     cleanup_uncommitted_storage,
+    delete_document,
+    ensure_replay_document_exists,
     get_document,
     list_documents,
     prepare_upload,
@@ -273,6 +275,11 @@ def upload_endpoint(
         )
         if reservation and reservation.replay:
             document_id = reservation.record.response_body.get("id")
+            ensure_replay_document_exists(
+                db,
+                tenant_id=authenticated.principal.tenant_id,
+                response_body=reservation.record.response_body,
+            )
             return JSONResponse(
                 status_code=reservation.record.response_status,
                 content=reservation.record.response_body,
@@ -357,6 +364,53 @@ def get_endpoint(
         )
         db.commit()
     return _schema(document)
+
+
+@router.delete(
+    "/{document_id}",
+    status_code=204,
+    operation_id="deleteDocument",
+    responses={
+        204: {"description": "Document and dependent ingestion data were deleted."},
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        429: {
+            "model": ErrorEnvelope,
+            "headers": {"Retry-After": {"schema": {"type": "integer"}}},
+        },
+        500: {"model": ErrorEnvelope},
+    },
+)
+def delete_endpoint(
+    document_id: UUID,
+    request: Request,
+    authenticated: AuthenticatedSession = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        deleted = delete_document(
+            db,
+            principal=authenticated.principal,
+            document_id=document_id,
+        )
+        record_event(
+            db,
+            tenant_id=authenticated.tenant.id,
+            actor_type="user",
+            actor_id=str(authenticated.user.id),
+            action="document.deleted",
+            result="ok",
+            request_id=getattr(request.state, "request_id", "req_unknown"),
+            resource_type="document",
+            resource_id=str(deleted.document_id),
+            metadata={"collection_id": str(deleted.collection_id)},
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def _processing_response(document, job) -> DocumentProcessingResponse:

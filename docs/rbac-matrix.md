@@ -1,7 +1,7 @@
 # RBAC Matrix
 
 Status: Active
-Last updated: 2026-12-24
+Last updated: 2026-12-29
 Applies to: Admin UI, HTTP API, MCP tools, background workers.
 
 ## 1. Purpose
@@ -162,6 +162,8 @@ a human session.
 | `read` | `search_knowledge`, list/read documents, `get_document`, list/read collections, read chunks | Ingestion, deletion, member/key/settings management |
 | `ingest` | Everything in `read`, plus `ingest_text`, create and reindex documents | Deletion, PATCH, ACL mutation, member/key/settings management |
 
+API keys cannot delete documents, even when they have the `ingest` scope.
+
 Key record fields:
 
 - `tenant_id`
@@ -256,6 +258,10 @@ Never log secrets, raw API keys, invite tokens, or full document content.
 | Revoked key rejected | Auth test expects `401` |
 | Reused invite rejected | Auth test expects `410` |
 | Missing CSRF token rejected | Session test expects `403` |
+| Viewer/API key cannot delete | API test expects `403` |
+| Editor deletes only ACL-contained document | API test covers `204` and `403` |
+| Deletion is fenced against late ingestion completion | Worker test preserves deleted state |
+| Cleanup intent is atomic with deletion | Failure-path test rolls back both records |
 | MCP tool scope enforced | MCP test expects tool error |
 | Audit event emitted | Assert audit row after action |
 

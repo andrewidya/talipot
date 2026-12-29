@@ -2,7 +2,7 @@
 
 Status: Draft
 Owner: TBD
-Last updated: 2026-12-25
+Last updated: 2026-12-29
 
 ## 1. Summary
 
@@ -90,6 +90,8 @@ provable denial and audit trails.
 5. Agent calls `search_knowledge`; results are tenant- and ACL-filtered, with
    document title, chunk index, score, and citation metadata.
 6. If ingestion fails, operator inspects the error, fixes the source, and retries.
+7. An authorized operator can permanently delete a document; database records are
+   removed immediately and the private source file is cleaned asynchronously.
 
 ## 9. MVP Scope
 
@@ -107,6 +109,8 @@ provable denial and audit trails.
 - API keys with `read` and `ingest` scopes.
 - MCP streamable HTTP endpoint and stdio wrapper.
 - Audit log and usage metrics.
+- Hard-delete document lifecycle with ACL/RBAC enforcement, auditability, and
+  durable raw-object cleanup.
 - Admin console: Login, Accept Invite, Dashboard, Documents, Playground,
   Collections, API Keys, MCP Connections, Members, Audit, Settings.
 
@@ -145,6 +149,12 @@ provable denial and audit trails.
   mutations are owner/admin-only, CSRF-protected, atomic, and audited.
 - FR-14: REST search telemetry records bounded outcomes without query text,
   retrieved content, embeddings, credentials, or authorization headers.
+- FR-15: Authorized human sessions can hard-delete documents in any ingestion state;
+  deletion removes dependent database records, audits the action, and persists a
+  retryable raw-object cleanup intent atomically.
+- FR-16: Ingestion finalization cannot recreate a document after deletion commits,
+  and replaying an idempotent ingestion result for a deleted document returns
+  not-found without recreating it.
 
 ## 11. Non-Functional Requirements
 

@@ -1,7 +1,7 @@
 # State Matrix — Talipot RAG Admin Console
 
 Status: Draft
-Last updated: 2026-12-25
+Last updated: 2026-12-29
 Related: `docs/wireframes.md`, `docs/design-system.md`,
 `docs/api-conventions.md`, `docs/testing-strategy.md`
 
@@ -114,6 +114,9 @@ Rules:
 - Disable the submit button during flight, but do not clear user input on failure.
 - After success, refresh the list or detail from the server; do not trust the
   mutation response alone when the contract does not guarantee full state.
+- Document deletion is never optimistic. While submitting, disable duplicate
+  actions; on success close the dialog, invalidate list/detail data, and remove
+  the deleted row. A `404` means the document is no longer available.
 
 ## 7. Ingestion States
 
@@ -154,7 +157,7 @@ Polling:
 
 | Action | Confirmation | Guard |
 |---|---|---|
-| Delete document | Type-free confirm with document name | Admin/owner or owner of upload per contract |
+| Delete document | Type-free confirm with document name | Owner/admin, or editor whose ACL roles contain every document label |
 | Delete collection | Confirm; blocked when documents exist | Shows blocking count |
 | Revoke API key | Confirm with key name; immediate effect | Admin/owner |
 | Remove member | Confirm with member identity | Cannot remove last owner |
