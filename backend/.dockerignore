@@ -1,0 +1,11 @@
+.data
+.pytest_cache
+.ruff_cache
+.coverage
+coverage*.json
+test-results
+tests
+__pycache__
+*.py[cod]
+.venv
+Dockerfile

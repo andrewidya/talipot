@@ -1,0 +1,107 @@
+name: Nightly and release verification
+
+on:
+  schedule:
+    - cron: "20 3 * * *"
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    name: Playwright release journeys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: cd frontend && npm ci
+      - run: cd frontend && npx playwright install --with-deps chromium
+      - run: cd frontend && npm run test:e2e
+      - if: always()
+        run: cd frontend && npm run test:e2e:artifacts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  backend-release:
+    name: Backend model and performance checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: talipot
+          POSTGRES_PASSWORD: talipot_ci
+          POSTGRES_DB: talipot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U talipot -d talipot_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v6
+      - run: cd backend && uv sync --frozen
+      - run: make db-migrate-check
+      - run: cd backend && uv run python -m talipot.core.model_artifacts
+      - run: cd backend && uv run pytest -m slow tests/test_model_smoke.py -q
+      - run: cd backend && uv run pytest -m performance tests/performance/test_release_retrieval.py -q
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-release-evidence
+          path: |
+            backend/test-results
+            backend/coverage*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  images:
+    name: Build and scan production images
+    runs-on: ubuntu-latest
+    needs: [playwright, backend-release]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          tags: talipot/backend:ci
+          load: true
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          file: frontend/Dockerfile
+          tags: talipot/frontend:ci
+          load: true
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: talipot/backend:ci
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: talipot/frontend:ci
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
