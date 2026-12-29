@@ -45,6 +45,9 @@ rules:
   proposal:
     - 'Always include explicit "In Scope" and "Out of Scope" sections.'
     - 'State which change types apply: Added, Modified, Removed (or a mix).'
+    - 'Include a "Compatibility Impact" section with classification
+      (None|Additive|Warning|Breaking), affected consumers, old and new behavior,
+      migration or deprecation plan, approval status, approver, and rationale.'
     - 'Include a "Decisions Requiring User Approval" section. If none remain, state "None".'
     - 'Do not resolve a material product, scope, contract, data, security, or architecture decision without explicit user approval.'
     - 'List every file expected to be touched, grouped by contract, database/migration,
@@ -53,6 +56,9 @@ rules:
     - 'Create proposals for new features in the dedicated feature worktree, not in the primary worktree.'
   design:
     - 'Include a "Decisions Requiring User Approval" section. If none remain, state "None".'
+    - 'Include a "Compatibility Impact" section with classification
+      (None|Additive|Warning|Breaking), affected consumers, old and new behavior,
+      migration or deprecation plan, approval status, approver, and rationale.'
     - 'Ask the user and stop before resolving any material design trade-off that is not already approved.'
     - 'Document SQL/schema impact: tables, columns, constraints, and any pgvector index
       change (index type, operator class, distance operator, expected query); otherwise
@@ -124,6 +130,50 @@ lifecycle:
         until the user answers. Do not infer approval from silence. Minor
         implementation details may proceed only when they preserve approved scope
         and observable behavior, and the assumption must be recorded.
+    compatibility-gate:
+      title: Backward compatibility gate
+      description: Detect and report potentially breaking changes before implementation or archive.
+      instructions: |
+        Inspect the change artifacts and the repository diff before continuing.
+
+        First run `openspec show "<change-name>" --json --diff` and inspect the
+        contract against the base branch and working tree with:
+        `git diff develop...HEAD -- contracts/openapi.yaml`,
+        `git diff --cached -- contracts/openapi.yaml`, and
+        `git diff -- contracts/openapi.yaml`. If a comparison cannot be
+        performed, report the affected check as "Not verified" instead of
+        claiming compatibility.
+
+        Classify the compatibility impact as exactly one of:
+        - None: no observable contract or persistence behavior changes.
+        - Additive: only backward-compatible optional behavior is added.
+        - Warning: behavior is likely compatible but can affect exhaustive
+          clients, ordering, limits, security assumptions, defaults, or other
+          documented client assumptions.
+        - Breaking: existing clients or persisted data may fail, be rejected,
+          lose behavior, or observe incompatible semantics.
+
+        Treat these as Breaking unless evidence proves otherwise:
+        - removing or renaming requirements, endpoints, fields, parameters,
+          enum values, or status codes;
+        - making an optional request field required;
+        - changing field types, validation, authorization, pagination,
+          idempotency, or error semantics;
+        - destructive or irreversible database/data changes;
+        - removing or tightening documented behavior.
+
+        For Additive, Warning, or Breaking results, report:
+        - classification;
+        - affected consumers;
+        - old behavior and new behavior;
+        - migration or deprecation plan;
+        - approval status, approver, and rationale.
+
+        Record the result in the change's `Compatibility Impact` section.
+        During apply, show warnings and stop only for unresolved material
+        decisions. During archive, stop when the result is Breaking and the
+        change artifact lacks explicit approval and a migration or compatibility
+        plan. Never silently downgrade a Breaking result.
   triggers:
     - on: change.create.before
       action: decision-gate
@@ -131,6 +181,12 @@ lifecycle:
     - on: change.apply.before
       action: decision-gate
       mode: auto
+    - on: change.apply.before
+      action: compatibility-gate
+      mode: auto
     - on: change.archive.before
       action: decision-gate
+      mode: auto
+    - on: change.archive.before
+      action: compatibility-gate
       mode: auto
