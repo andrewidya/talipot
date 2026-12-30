@@ -39,3 +39,10 @@ repos:
         language: system
         files: ^frontend/.*\.(ts|tsx)$
         pass_filenames: false
+
+      - id: prettier
+        name: prettier (typescript format)
+        entry: bash -c 'cd frontend && ./node_modules/.bin/prettier --check "src/**/*.{ts,tsx}"'
+        language: system
+        files: ^frontend/src/.*\.(ts|tsx)$
+        pass_filenames: false

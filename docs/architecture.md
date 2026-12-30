@@ -1,12 +1,12 @@
 # Architecture
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-29
 Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/api-conventions.md`
 
 ## 1. Context
 
-RAG Brain is a headless, multi-tenant retrieval service. It owns ingestion,
+Talipot RAG is a headless, multi-tenant retrieval service. It owns ingestion,
 indexing, retrieval, authorization, and observability. Clients own answer
 generation.
 
@@ -36,9 +36,13 @@ flowchart LR
   MCPAPP --> SVC
   SVC --> DB[(PostgreSQL + pgvector)]
   SVC --> ST[(Document storage)]
-  W[Ingestion worker] --> DB
-  W --> ST
-  W --> ML[fastembed models]
+  SUP[Worker supervisor] --> ING[Ingestion child]
+  SUP --> CLEAN[Document cleanup child]
+  ING --> DB
+  ING --> ST
+  ING --> ML[fastembed models]
+  CLEAN --> DB
+  CLEAN --> ST
   SVC --> ML
 ```
 
@@ -55,13 +59,13 @@ Trust boundaries:
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| HTTP API | `app/api/v1` | Routing, auth dependencies, validation, serialization |
-| MCP adapter | `app/mcp` | Tool registration, bearer verification, tool error mapping |
-| Core | `app/core` | Settings, database session, security, logging, model lifespan |
-| Models | `app/models` | SQLAlchemy 2.0 `Mapped` models |
-| Schemas | `app/schemas/generated` | Generated Pydantic models; never hand-edited |
-| Services | `app/services` | Parsing, chunking, ingestion, retrieval, authz, audit |
-| Workers | `app/workers` | Postgres-backed job loop |
+| HTTP API | `talipot/api/v1` | Routing, auth dependencies, validation, serialization |
+| MCP adapter | `talipot/mcp` | Tool registration, bearer verification, tool error mapping |
+| Core | `talipot/core` | Settings, database session, security, logging, model lifespan |
+| Models | `talipot/models` | SQLAlchemy 2.0 `Mapped` models |
+| Schemas | `talipot/schemas/generated` | Generated Pydantic models; never hand-edited |
+| Services | `talipot/services` | Parsing, chunking, ingestion, retrieval, authz, audit |
+| Workers | `talipot/workers` | Supervisor and separate ingestion and cleanup processes |
 | Contract | `contracts/openapi.yaml` | Source of truth for REST API |
 
 Rules:
@@ -77,19 +81,39 @@ Rules:
 Processes:
 
 - `web`: FastAPI REST API plus MCP streamable HTTP ASGI app.
-- `worker`: ingestion job loop and embedding.
+- `worker`: one deployable supervisor with separate `ingestion` and
+  `document_cleanup` child processes.
 - `migrate`: one-shot Alembic upgrade before deploy.
 - `postgres`: PostgreSQL 16 with the `vector` extension.
-- `storage`: local filesystem in development, S3-compatible bucket in production.
+- `storage`: local filesystem in the current runtime; the S3-compatible adapter
+  is planned.
 
-No Redis in MVP. Jobs are stored in PostgreSQL and claimed with
-`SELECT ... FOR UPDATE SKIP LOCKED`.
+Ingestion jobs and cleanup intents are stored in PostgreSQL and claimed with
+`SELECT ... FOR UPDATE SKIP LOCKED`. No Redis service is needed.
+The supervisor starts and monitors both roles. A child exit or failed spawn
+retries only the affected role after backoff. Failure reporting is asynchronous
+and does not delay a restart. During shutdown the supervisor signals both roles,
+allows bounded time for active work, and terminates children that do not exit.
+Incomplete work can be reclaimed when its lease expires.
+
+Production delivery uses separate multi-stage images:
+
+- `backend/Dockerfile` builds the FastAPI runtime from `backend/uv.lock`, excludes
+  development dependencies, runs as UID `10001`, and exposes `/app/.data` as the
+  explicit writable mount.
+- `frontend/Dockerfile` builds the Vite assets with Node and serves them through
+  non-root Nginx on port `8080`.
+- The nightly/release workflow builds and scans both images. It currently does
+  not push them to a registry or deploy them; deployment remains an operator or
+  platform step after the release gates pass.
 
 Scaling:
 
 - `web` is stateless; sessions and jobs live in PostgreSQL.
-- `worker` scales horizontally; each process loads its own embedding model.
-- Model memory is the main constraint. Worker concurrency is capped per process.
+- Each worker replica has one ingestion child that loads the embedding model
+  and one cleanup child that does not load it.
+- Concurrency is bounded separately for each role. Size deployment memory for
+  the ingestion children and database connections for both roles.
 
 ## 5. Data Model
 
@@ -107,9 +131,11 @@ Every tenant-owned table carries `tenant_id` and is indexed by it.
 | `documents` | `id`, `tenant_id`, `collection_id`, `title`, `mime_type`, `size_bytes`, `content_hash`, `storage_key`, `status`, `allowed_roles`, `metadata` | Hard delete in MVP |
 | `chunks` | `id`, `tenant_id`, `document_id`, `chunk_index`, `content`, `token_count`, `page_from`, `page_to`, `allowed_roles`, `embedding`, `content_tsv` | `embedding` fixed dimension |
 | `ingestion_jobs` | `id`, `tenant_id`, `document_id`, `status`, `attempts`, `run_after`, `locked_at`, `last_error` | Postgres queue |
-| `api_keys` | `id`, `tenant_id`, `name`, `prefix`, `secret_hash`, `scopes`, `acl_roles`, `expires_at`, `revoked_at` | Secret shown once |
+| `document_cleanup_outbox` | `tenant_id`, `document_id`, `storage_key`, `status`, `attempts`, `run_after`, `lease_token`, `lease_expires_at` | One intent per tenant and document; it survives document removal |
+| `worker_heartbeats` | `worker_id`, `role`, `status`, `capacity`, `last_heartbeat_at`, `restart_count`, `last_failure_code`, `last_failure_at` | Deployment-level process health |
+| `api_keys` | `id`, `tenant_id`, `name`, `prefix`, `secret_hash`, `scopes`, `acl_roles`, `last_used_at`, `expires_at`, `revoked_at` | Secret shown once |
 | `audit_events` | `id`, `tenant_id`, `actor_type`, `actor_id`, `action`, `resource_type`, `resource_id`, `result`, `request_id`, `ip`, `user_agent`, `metadata` | Append-only |
-| `idempotency_keys` | `tenant_id`, `route`, `key`, `request_hash`, `response_status`, `response_body`, `expires_at` | 24-hour TTL |
+| `idempotency_keys` | `tenant_id`, `route`, `key`, `request_hash`, `response_status`, `response_body`, `expires_at` | Configured TTL; 24 hours by default |
 
 ACL storage:
 
@@ -164,7 +190,6 @@ queued -> processing -> ready
 queued | processing -> failed
 failed -> queued        (manual retry or reindex)
 ready -> queued         (reindex)
-any -> hard delete      (document, chunks, jobs, and raw object)
 ```
 
 `deleted` is not a persisted state. A document becomes `ready` only after all
@@ -176,7 +201,6 @@ Failure handling:
 - Parse errors are permanent; embedding/transient errors are retryable.
 - Chunk writes are atomic per attempt.
 - Stale `processing` jobs are reclaimed after a timeout.
-- Orphaned storage objects are cleaned by a periodic sweep.
 
 Parsing and chunking:
 
@@ -184,6 +208,37 @@ Parsing and chunking:
 - Recursive chunker with token-aware size and overlap.
 - Collection-level `chunk_size` and `chunk_overlap`.
 - Chunk metadata includes page range and parser version.
+
+### Document cleanup
+
+The cleanup role processes durable, tenant-scoped outbox intents. The separate
+`delete-document` change supplies the intent producer: it must commit the intent
+in the same transaction as document removal. The worker runtime provides the
+outbox and reconciler; it does not expose a document deletion endpoint or scan
+the filesystem for untracked objects.
+
+An intent moves from `pending` to `processing` under a renewable lease. Before
+deleting, the reconciler checks for remaining documents in the same tenant
+that reference the object. A storage-key lock serializes that check and delete
+against concurrent uploads. A missing or still-shared object completes the
+intent without retrying. Storage failures return the intent to `pending` with
+bounded backoff, and an expired lease can be reclaimed. Stale lease tokens
+cannot complete a newer claim.
+
+### Document deletion
+
+The session-only `DELETE /v1/documents/{document_id}` path authorizes at the
+document query boundary, then locks the document followed by its ingestion job.
+This matches ingestion finalization and prevents a delete/finalization deadlock.
+
+One transaction removes the document and dependent rows, records the
+`document.deleted` audit event, and inserts one tenant/document cleanup intent.
+The raw object is deleted asynchronously. A failed cleanup does not restore
+database records; the intent remains retryable.
+
+Deletion fences late workers by locking the same document/job pair and checking
+that the document still exists before finalization. A worker that loses the race
+must not recreate metadata or chunks.
 
 ## 7. Retrieval Pipeline
 
@@ -244,7 +299,7 @@ Latency budget (p95, 10k chunks/tenant):
 Transports:
 
 - Streamable HTTP at `/mcp`.
-- stdio via `python -m app.mcp.stdio`.
+- stdio via `python -m talipot.mcp.stdio`.
 
 HTTP implementation:
 
@@ -258,8 +313,8 @@ Authentication:
 
 - Bearer API key on every MCP request.
 - Custom token verifier maps the key to tenant, scopes, and ACL roles.
-- The SDK auth middleware is OAuth-oriented; do not assume it matches our API key
-  model. Add a custom verifier or ASGI middleware and test it.
+- The implementation uses a custom verifier and MCP server override because the SDK
+  auth middleware is OAuth-oriented and does not model tenant-bound API keys.
 - No anonymous MCP access.
 
 Tools:
@@ -277,10 +332,12 @@ Rules:
 - Read tools never accept `tenant_id` or `acl_roles`.
 - `ingest_text` may only assign ACL labels held by the key.
 - Tool errors include `code`, `message`, and `request_id`.
+- Every MCP response is `no-store` and carries the request correlation identifier
+  where the transport supports response headers.
 
 stdio wrapper:
 
-- Reads `RAG_BRAIN_URL` and `RAG_BRAIN_API_KEY` from the environment.
+- Reads `TALIPOT_URL` and `TALIPOT_API_KEY` from the environment.
 - Proxies to the HTTP API.
 - Never connects to the database directly.
 - This keeps one authorization path.
@@ -295,7 +352,7 @@ Authentication:
 
 Authorization:
 
-- Shared policy helpers in `app/services/authz`.
+- Shared policy helpers in `talipot/services/authz`.
 - RBAC matrix is the source of truth.
 - Tenant and ACL predicates are mandatory in every query builder.
 - Cross-tenant IDs return `404`.
@@ -321,14 +378,17 @@ Upload safety:
 Rate limiting:
 
 - Per API key and per tenant.
-- In-process token bucket for MVP; shared store is a later decision.
+- Database-backed fixed-window limiter for the MVP; a shared distributed limiter is
+  a later scaling decision.
 - `429` with `Retry-After`.
 
 Audit:
 
 - Append-only `audit_events`.
-- Login, invite, role/ACL change, key lifecycle, content mutation, settings,
-  authorization denial, and MCP calls.
+- Login, invite, role/ACL change, key lifecycle, content mutation, workspace
+  settings, REST search outcomes, authorization denial, and MCP calls.
+- Search telemetry stores bounded outcome metadata only; query text and retrieved
+  content are never persisted in audit events.
 
 ## 10. Observability
 
@@ -337,7 +397,21 @@ Audit:
 - `X-Request-ID` accepted or generated and echoed back.
 - `GET /healthz` for liveness.
 - `GET /readyz` checks database and model availability.
-- Usage metrics derived from audit events in MVP.
+- `GET /v1/observability/summary` provides session-only, tenant-scoped metrics.
+- Owners/admins receive bounded workspace, ingestion, activity, and worker
+  metrics, including current-tenant pending and failed cleanup counts and the
+  age of the oldest pending intent. Failed cleanup counts include pending
+  intents with a recorded failure.
+- Editors/viewers receive only ACL-visible collection/document counts and ingestion
+  statuses; activity, worker, queue-age, retry, member, and API-key metrics are
+  withheld.
+- Worker health reports role, lifecycle status, heartbeat freshness, capacity,
+  restart count, and safe failure metadata. Failed roles stay visible during
+  restart backoff. Logs and summaries omit storage keys, document content, and
+  secrets.
+- Summary sections fail independently with stable error codes and no internal
+  failure details.
+- Usage and search activity metrics are derived from bounded audit events in MVP.
 - Prometheus metrics are a Phase 2 addition.
 
 ## 11. Deployment and Operations
@@ -345,8 +419,8 @@ Audit:
 Required environment:
 
 - `DATABASE_URL`
-- `STORAGE_BACKEND` (`local` or `s3`)
-- `STORAGE_PATH` or S3 credentials
+- `STORAGE_BACKEND=local` and `STORAGE_PATH`; the API and worker must use the
+  same document storage directory
 - `EMBEDDING_MODEL` (deployment-level allowlisted profile)
 - `EMBEDDING_MODEL_REVISION`
 - `EMBEDDING_CACHE_DIR`
@@ -357,13 +431,38 @@ Required environment:
 - `PUBLIC_BASE_URL`
 - `RATE_LIMIT_*`
 
-Migrations:
+### Worker configuration
+
+Start the supervisor with `make dev-worker` after applying migrations and
+provisioning the pinned embedding artifact. Point the API and worker at the
+same PostgreSQL database. Worker replicas also need access to the same raw
+document storage.
+
+| Setting | Default | Controls |
+|---|---:|---|
+| `WORKER_CONCURRENCY` | 2 | Ingestion slots per child |
+| `WORKER_POLL_INTERVAL_SECONDS` | 1 | Ingestion and supervisor polling interval |
+| `WORKER_SUPERVISOR_RESTART_BACKOFF_SECONDS` | 5 | Delay before retrying a failed child |
+| `WORKER_HEARTBEAT_INTERVAL_SECONDS` | 15 | Role heartbeat interval |
+| `WORKER_LIVENESS_TIMEOUT_SECONDS` | 60 | Age threshold for stale heartbeats |
+| `INGESTION_LEASE_SECONDS` | 300 | Ingestion claim duration |
+| `INGESTION_STALE_TIMEOUT_SECONDS` | 900 | Stale ingestion reclaim threshold |
+| `CLEANUP_WORKER_CONCURRENCY` | 1 | Cleanup slots per child |
+| `CLEANUP_POLL_INTERVAL_SECONDS` | 1 | Cleanup polling interval |
+| `CLEANUP_LEASE_SECONDS` | 300 | Cleanup claim duration |
+| `CLEANUP_RETRY_BASE_SECONDS` | 30 | Initial cleanup retry delay |
+| `CLEANUP_RETRY_MAX_SECONDS` | 3600 | Maximum cleanup retry delay |
+| `IDEMPOTENCY_TTL_HOURS` | 24 | Retention for scoped idempotency records (1–168) |
+
+### Migrations
 
 - `alembic upgrade head` runs before web and worker start.
 - Initial migration creates the `vector` extension.
 - Migration filenames use the timestamp convention from `backend/AGENTS.md`.
+- Before a rollback that removes the cleanup outbox, stop creating cleanup
+  intents and drain or preserve pending work.
 
-Backups and retention:
+### Backups and retention
 
 - PostgreSQL daily backups.
 - Storage bucket lifecycle rules.
@@ -377,7 +476,8 @@ Backups and retention:
 - Integration: Postgres with pgvector; two-tenant isolation tests.
 - RBAC: every row in the verification matrix has a test.
 - Retrieval: fixture corpus with known expected chunks.
-- Worker: retry, stale lock, duplicate content, partial failure.
+- Worker: independent restart and shutdown, lease renewal and fencing,
+  shared-object safety, tenant-scoped cleanup retries, and safe failure reporting.
 - Migration: upgrade from empty database and round-trip.
 - MCP: streamable HTTP and stdio wrapper, scope and ACL enforcement.
 
@@ -397,5 +497,4 @@ Backups and retention:
 - Auth provider and login flow.
 - Postgres queue vs dedicated queue at scale.
 - Keyword language configuration.
-- MCP SDK version pin and auth middleware approach.
-- Whether to add MCP resources after tools.
+- Whether to add MCP resources after the four MVP tools.

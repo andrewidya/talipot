@@ -1,13 +1,13 @@
 # Security
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-29
 Related: `docs/product.md`, `docs/rbac-matrix.md`, `docs/architecture.md`,
 `docs/api-conventions.md`, `docs/testing-strategy.md`
 
 ## 1. Scope
 
-This document defines the MVP security model for RAG Brain. It is not a
+This document defines the MVP security model for Talipot RAG. It is not a
 certification and does not claim SOC 2, ISO 27001, or HIPAA compliance.
 
 ## 2. Security Objectives
@@ -34,6 +34,8 @@ These must never be violated. A change that breaks one is a release blocker.
 10. Editors cannot broaden ACL labels or mutate hidden documents.
 11. API keys are tenant-bound, scoped, hashed at rest, and revocable.
 12. Administrative actions and authorization denials are audited.
+13. Hard deletion removes dependent database records transactionally and never
+    allows a late worker to recreate them.
 
 ## 4. Assets
 
@@ -91,6 +93,8 @@ Trust boundaries:
 | Storage exposure | Bucket or directory is publicly readable | Private bucket, least-privilege credentials, no listing | Deployment checklist |
 | Expensive query DoS | Huge `top_k`, long query, rerank abuse | Limits, rate limits, candidate caps | Rate limit and validation tests |
 | Tenant enumeration | Different responses reveal other tenants | Uniform 404 for cross-tenant IDs | API tests |
+| Delete/worker race | Ingestion completion runs after a document delete | Shared document/job lock order and worker fencing | Concurrency tests |
+| Orphaned raw object | Database deletion commits before storage deletion | Durable cleanup outbox with leases and retries | Cleanup failure tests |
 
 ## 7. Authentication
 
@@ -105,12 +109,12 @@ Sessions:
 
 API keys:
 
-- Format: `rbk_<prefix>_<secret>`.
+- Format: `tlpt_<prefix>_<secret>`.
 - Public prefix for lookup; secret hashed with Argon2id.
 - Secret shown once; never retrievable again.
 - Tenant-bound, scoped (`read`, `ingest`), ACL-bound, optionally expiring.
 - Revocation takes effect immediately.
-- Constant-time verification and per-key rate limiting.
+- Argon2id verification, last-used tracking, and per-key/per-tenant rate limiting.
 
 Invitations:
 
@@ -172,7 +176,13 @@ At rest:
 
 Deletion and retention:
 
-- Document deletion removes metadata, chunks, jobs, and the raw object.
+- Document deletion hard-deletes metadata, chunks, and ingestion jobs in one
+  transaction, writes a tenant-scoped audit event, and persists a raw-object
+  cleanup intent in that transaction.
+- Raw-object deletion is asynchronous and retryable. A cleanup failure never
+  restores deleted database records or makes the document readable again.
+- The cleanup reconciler checks for other references to a shared storage key before
+  deleting bytes. Stale cleanup leases cannot complete a newer claim.
 - Audit events are retained 90 days by default.
 - Backups expire per infrastructure retention policy.
 - No soft delete in MVP; audit preserves the action record.
@@ -197,6 +207,8 @@ Deletion and retention:
 - `ingest_text` may only assign ACL labels held by the key.
 - No administrative tools in MVP.
 - Tool calls are audited with tool name, key ID, result count, and latency.
+- Tool success, authorization denial, validation failure, and dependency failure use
+  stable machine codes and request IDs without protected content.
 - stdio wrapper reads the API key from the environment, never from argv.
 - stdio wrapper never connects to the database.
 - MCP errors do not expose stack traces, SQL, or secrets.
@@ -222,7 +234,7 @@ Deletion and retention:
 - Upload size and parser limits.
 - Worker concurrency and model memory caps.
 - `429` responses include `Retry-After`.
-- Rate limiting is approximate in MVP because no shared store is used.
+- The MVP limiter is database-backed; a distributed limiter remains a scaling concern.
 
 ## 15. Logging, Audit, and Monitoring
 
@@ -237,14 +249,19 @@ Audit:
 
 - Append-only `audit_events`.
 - Login, logout, invite lifecycle, role/ACL changes, key lifecycle, content
-  mutation, settings changes, authorization denials, and MCP calls.
+  mutation, workspace settings, REST search outcomes, authorization denials, and
+  MCP calls.
 - No update or delete API for audit rows.
 - Access to audit data is restricted to `owner`/`admin`.
+- Search telemetry excludes query text, retrieved content, embeddings, secrets,
+  and authorization headers.
 
 Monitoring:
 
 - Alert on spikes in `401`, `403`, `429`, ingestion failures, and worker lag.
 - Alert on repeated cross-tenant probes.
+- Use the session-only operational summary for bounded ingestion, activity, and
+  worker visibility; partial failures expose stable codes only.
 
 ## 16. Secrets and Key Management
 
@@ -260,8 +277,13 @@ Monitoring:
 
 - Commit lockfiles: `backend/uv.lock`, `frontend/package-lock.json`.
 - Pin MCP SDK and model revisions.
-- Run dependency audits in CI.
-- Run secret scanning in CI.
+- Run `pip-audit`, `npm audit`, Gitleaks, and container scans in CI.
+- Known dependency findings remain release-blocking unless a time-bounded,
+  approved security exception explicitly documents the risk and mitigation.
+- The sole approved exception is `Pillow 13.0.0` / `CVE-2026-137940`,
+  owned by Engineering Lead, approved 2026-12-29, and reviewed by 2027-03-29.
+  `security/dependency-exceptions.yaml` is validated against raw pip-audit
+  output; unrelated or broader findings are never suppressed.
 - Build container images from pinned bases; run as non-root.
 - Do not accept user-supplied model identifiers in MVP.
 - Model cache is read-only at runtime.
@@ -273,6 +295,9 @@ Monitoring:
 - Database user cannot create extensions or alter schema at runtime.
 - Migrations run as a separate step.
 - Containers run as non-root with a read-only root filesystem where possible.
+- The backend image exposes `/app/.data` as its only explicit writable mount.
+  The frontend image serves on unprivileged port 8080 with security headers and
+  no writable application directory.
 - No debug mode in production.
 - Error responses do not expose stack traces.
 - Backups are encrypted and restore-tested.

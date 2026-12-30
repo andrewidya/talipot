@@ -3,13 +3,26 @@ import { MoreHorizontal, ShieldAlert } from "lucide-react"
 import type { Member, Role } from "@/api/generated"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 
 type MemberTableProps = {
   members: Member[]
   onEdit: (member: Member) => void
   onRemove: (member: Member) => void
   currentRole?: Role
+}
+
+function removeTitle(isLastOwner: boolean, cannotManageOwner: boolean): string {
+  if (isLastOwner) return "The workspace must keep one owner"
+  if (cannotManageOwner) return "Only an owner can manage owners"
+  return "Remove member"
 }
 
 export function MemberTable({ members, onEdit, onRemove, currentRole }: MemberTableProps) {
@@ -37,7 +50,9 @@ export function MemberTable({ members, onEdit, onRemove, currentRole }: MemberTa
                   <div className="font-mono text-xs text-muted-foreground">{member.user.email}</div>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={member.role === "owner" ? "default" : "secondary"}>{member.role}</Badge>
+                  <Badge variant={member.role === "owner" ? "default" : "secondary"}>
+                    {member.role}
+                  </Badge>
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
@@ -54,8 +69,8 @@ export function MemberTable({ members, onEdit, onRemove, currentRole }: MemberTa
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Edit ${member.user.email}`}
-                      disabled={isLastOwner || cannotManageOwner}
-                      title={isLastOwner ? "The workspace must keep one owner" : cannotManageOwner ? "Only an owner can manage owners" : "Edit access"}
+                      disabled={cannotManageOwner}
+                      title={cannotManageOwner ? "Only an owner can manage owners" : "Edit access"}
                       onClick={() => onEdit(member)}
                     >
                       {isLastOwner ? <ShieldAlert /> : <MoreHorizontal />}
@@ -65,10 +80,12 @@ export function MemberTable({ members, onEdit, onRemove, currentRole }: MemberTa
                       size="icon-sm"
                       aria-label={`Remove ${member.user.email}`}
                       disabled={isLastOwner || cannotManageOwner}
-                      title={isLastOwner ? "The workspace must keep one owner" : cannotManageOwner ? "Only an owner can manage owners" : "Remove member"}
+                      title={removeTitle(isLastOwner, cannotManageOwner)}
                       onClick={() => onRemove(member)}
                     >
-                      <span aria-hidden="true" className="text-lg leading-none">−</span>
+                      <span aria-hidden="true" className="text-lg leading-none">
+                        −
+                      </span>
                     </Button>
                   </div>
                 </TableCell>

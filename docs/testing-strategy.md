@@ -1,7 +1,7 @@
 # Testing Strategy
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-29
 Related: `docs/architecture.md`, `docs/rbac-matrix.md`, `docs/security.md`,
 `docs/api-conventions.md`
 
@@ -23,7 +23,7 @@ Related: `docs/architecture.md`, `docs/rbac-matrix.md`, `docs/security.md`,
 | MCP | pytest + httpx/subprocess | HTTP and stdio tools, auth, scopes | PR |
 | Frontend unit | Vitest + Testing Library | Components, states, forms | PR |
 | Frontend build | tsc, vite build | Types and bundling | PR |
-| E2E | Playwright (proposed) | Critical user flows | Nightly or P1 |
+| E2E | Playwright | Critical user flows and release states | Nightly and release |
 | Performance | pytest benchmark / custom timing | p95 latency, index usage | Nightly |
 | Security scans | pip-audit, npm audit, gitleaks, trivy | Dependencies, secrets, images | PR/nightly |
 | Migration | pytest + Alembic | Schema, indexes, extensions | PR |
@@ -75,9 +75,16 @@ API and database:
 - Member role and ACL changes, escalation denial.
 - API key create, list, revoke, last-used, scope enforcement.
 - Collection CRUD and embedding model change restrictions.
-- Document upload, metadata visibility, ACL update restrictions, delete.
+- Document upload, metadata visibility, ACL update restrictions, and hard-delete
+  behavior in every ingestion state.
 - Pagination, sorting allowlist, idempotency key behavior.
 - Error envelopes and status codes.
+- Observability summary role scoping, bounded windows, partial sections, worker
+  staleness, and safe failure responses.
+- Workspace settings safe-read allowlist, owner/admin mutation, CSRF, atomicity,
+  audit behavior, and API-key/editor/viewer denial.
+- REST search success/failure telemetry, bounded metadata, tenant/key identity,
+  and query/content redaction.
 
 Tenant isolation:
 
@@ -93,6 +100,12 @@ RBAC:
 - Test `owner`/`admin` ACL no-bypass behavior.
 - Test editor cannot broaden ACL or mutate hidden documents.
 - Test metadata visibility does not grant chunk access.
+- Test owner/admin deletion, editor ACL-contained deletion, viewer/API-key denial,
+  missing/hidden/cross-tenant `404`, and missing-CSRF `403`.
+- Test deletion audit success/denial redaction and rollback when audit or cleanup
+  intent persistence fails.
+- Test concurrent deletion, exactly-one cleanup intent, and no second success
+  audit event after a committed delete.
 
 ## 6. Ingestion and Worker Tests
 
@@ -105,11 +118,24 @@ RBAC:
 - Stale `processing` job is reclaimed.
 - Two workers claim one job only once.
 - Chunk writes are atomic.
-- Orphan storage object cleanup.
 - Reindex transitions `ready -> queued -> ready`.
 
 Use a fake embedder for deterministic tests. Keep one slow test with the real
 model.
+
+Worker runtime and document cleanup:
+
+- A failed child restarts independently, including when a replacement cannot
+  start or failure reporting is delayed. Shutdown cancels pending restarts.
+- Cleanup intents are isolated by tenant. Leases renew under pool saturation,
+  expired claims can be reclaimed, and stale tokens cannot complete an intent.
+- Cleanup retries use bounded backoff. Missing or shared objects complete
+  safely, and a failed upload does not delete bytes reused by a concurrent upload.
+- Worker failure reporting remains visible during backoff without exposing
+  storage keys, document content, or secrets.
+- Verify that deletion persists the cleanup intent atomically with document
+  removal, fences late ingestion completion, and leaves failed cleanup intents
+  retryable.
 
 ## 7. Retrieval Tests
 
@@ -144,12 +170,16 @@ Performance:
 HTTP transport:
 
 - Missing, invalid, revoked, and expired keys are rejected.
+- Invalid hashes, expired keys, and revoked keys produce sanitized denial audit events
+  when the key identity is safely known.
 - Scope enforcement for read and ingest.
 - ACL enforcement matches REST.
 - Tool list contains only the MVP tools.
 - No administrative tools are exposed.
 - Tool errors include code and request ID.
+- Unknown tool fields return stable validation errors without protected work.
 - Tenant cannot be supplied as a tool parameter.
+- Successful tool calls and tool failures are audited without full document content.
 
 stdio transport:
 
@@ -186,6 +216,7 @@ Component tests:
 - Retrieval playground scores, citations, and filters.
 - API key creation and one-time secret display.
 - MCP connection snippets.
+- API-key secret is not persisted by the client or rendered in generated snippets.
 - Members and role controls.
 - Forms validation and disabled states.
 - Theme parity for light and dark tokens.
@@ -203,7 +234,7 @@ Accessibility:
 - Contrast checks in `/_design`.
 - Add automated axe checks when tooling is installed.
 
-E2E (P1, Playwright):
+E2E (Playwright):
 
 - First-run setup.
 - Invite acceptance.
@@ -228,6 +259,9 @@ Map each threat in `docs/security.md` to a test:
 - XSS rendering of chunk content.
 - MCP auth bypass and tool scope.
 - Audit event emission for admin actions and denials.
+- Hard-delete authorization, CSRF, idempotent replay after deletion, cleanup
+  outbox atomicity, shared-object safety, and worker fencing.
+- Operational summary and worker heartbeat redaction and role-scope tests.
 - Dependency, secret, and container scans.
 
 ## 12. Performance and Load Tests
@@ -293,14 +327,13 @@ Nightly:
 ## 16. Coverage and Quality Gates
 
 - Backend line coverage >= 85%.
-- `app/services/authz`, retrieval, and ingestion >= 90%.
+- `auth-authorization`, retrieval, and ingestion scopes >= 90%.
 - Frontend component coverage >= 75%.
 - Coverage is a signal, not a substitute for the RBAC matrix.
 - No merge with failing tests, lint, typecheck, or build.
 - Flaky tests are quarantined with an issue and owner; no arbitrary sleeps.
 
-Tooling to add: `pytest-cov`, `@vitest/coverage-v8`, and optionally `msw`,
-`vitest-axe`, and Playwright.
+Tooling: `pytest-cov`, `@vitest/coverage-v8`, and Playwright.
 
 ## 16.1 Code Review Evidence
 
@@ -319,10 +352,13 @@ Tooling to add: `pytest-cov`, `@vitest/coverage-v8`, and optionally `msw`,
 ```bash
 make lint
 make test
+make generate
+make db-migrate-check
 cd backend && uv run pytest -m "not slow"
 cd backend && uv run pytest -m integration
 cd backend && uv run pytest -m mcp
 cd backend && uv run pytest -m slow
+cd backend && uv run pytest -m performance tests/performance/test_release_retrieval.py -q
 cd frontend && npm run test
 cd frontend && npm run lint && npm run typecheck && npm run build
 ```
@@ -340,13 +376,51 @@ Integration and MCP tests require `TEST_DATABASE_URL`. Unit-only runs use
 - `make lint` and `make test` pass.
 - No secrets, real customer data, or credentials in fixtures.
 
-## 19. Open Questions
+## 19. Phase 7 Release Gates
 
-- Playwright vs another E2E tool.
-- Testcontainers vs service containers.
-- Whether generated files are committed and diff-checked.
-- Real model tests in PR or nightly only.
-- Coverage thresholds after the first implementation.
-- MCP tool contract file vs OpenAPI component reuse.
-- Accessibility tooling choice.
-- Auth provider test strategy.
+Pull requests run contract generation, backend/frontend lint and tests,
+PostgreSQL-backed migration checks, coverage thresholds, dependency scans,
+Gitleaks, and filesystem Trivy scanning through `.github/workflows/ci.yml`.
+
+The nightly/release workflow runs synthetic Playwright journeys, provisions and
+smoke-tests the pinned embedding artifact, executes release-sized retrieval and
+`EXPLAIN` tests, and builds/scans both production images.
+
+Frontend E2E uses synthetic API responses only. Its artifact scan removes files
+containing API keys, CSRF tokens, invitation tokens, or document content. Raw
+security scan output remains visible; only the exact Pillow exception in
+`security/dependency-exceptions.yaml` may be accepted.
+
+Local E2E commands:
+
+```sh
+cd frontend && npm ci
+cd frontend && npx playwright install chromium
+cd frontend && npm run test:e2e
+cd frontend && npm run test:e2e:artifacts
+cd frontend && npm run test:coverage
+```
+
+The browser download and PostgreSQL/pgvector service are environment-dependent.
+Do not replace them with in-memory or SQLite fixtures.
+
+## 20. Resolved Release Decisions
+
+- Playwright is the E2E tool; Vitest remains the frontend component-test tool.
+- CI uses GitHub Actions PostgreSQL service containers with `pgvector/pgvector:pg16`.
+- Generated files are committed and checked after `make generate`.
+- Real model smoke tests and release-sized performance tests run nightly/release.
+- Coverage thresholds are backend 85%, security scopes 90%, and frontend 75%.
+- MCP request/response parity reuses the OpenAPI contract.
+- Accessibility automation remains a follow-up when the required tooling is installed.
+- Authentication tests use the repository's session and API-key fixtures.
+
+## 20. Latest verification
+
+Phase 7 verification recorded 346 backend tests passed with 1 real-model smoke
+test skipped locally, 84 frontend tests passed, PostgreSQL migration checks,
+non-slow integration checks, production image smoke checks, and generated-contract
+parity. `npm audit` passed with zero findings; `pip-audit` contained only the
+approved Pillow exception. Gitleaks and Trivy were unavailable locally and remain
+release gaps. The change is archived at
+`openspec/changes/archive/2026-12-29-phase-7-mvp-hardening/`.

@@ -3,19 +3,19 @@ schema: spec-driven
 context: |
   Contract-first: every API change starts in contracts/openapi.yaml, then run
   `make generate`. Never hand-edit generated files
-  (backend/app/schemas/generated/models.py, frontend/src/api/generated/index.ts).
+  (backend/talipot/schemas/generated/models.py, frontend/src/api/generated/index.ts).
 
 
   Backend: Strictly follow `backend/AGENTS.md` (timestamped Alembic migrations,
   SQLAlchemy 2.0 `Mapped`, singleton `fastembed` in lifespan, and SQL-level RBAC pre-filtering)
-  Python >=3.14 via uv, with layers under backend/app (api/v1, core, models,
+  Python >=3.14 via uv, with layers under backend/talipot (api/v1, core, models,
   schemas/generated, services, workers). Frontend: follow frontend/AGENTS.md as the
   authoritative frontend constitution (React 19, shadcn/ui base-nova via
   @base-ui/react, Geist, generated TanStack Query hooks from @/api/generated).
 
   Git workflow: master is the primary branch and develop is the integration branch
   for active feature development. Create feature/<slug> branches from develop.
-  Feature work MUST use a dedicated worktree at ../rag_brain-wt/<slug>, relative
+  Feature work MUST use a dedicated worktree at ../talipot-wt/<slug>, relative
   to the primary repository root. Keep all OpenSpec artifacts and implementation
   changes for a feature in the same feature worktree and branch. The integration
   flow is feature/* -> develop -> master.
@@ -32,17 +32,34 @@ context: |
   evidence. Do not report style preferences as findings unless enforced by repository
   rules or tooling.
 
+  Decision protocol: ask the user before making any material decision about product
+  scope, observable behavior, API contracts, data models, security, authorization,
+  UX, compatibility, migrations, architecture, or meaningful trade-offs. Do not
+  infer approval from silence. Stop when a material decision is unresolved. Minor
+  implementation details may be assumed only when they do not change approved scope
+  or observable behavior; record those assumptions in the relevant artifact.
+
   Write all artifacts in English.
 
 rules:
   proposal:
     - 'Always include explicit "In Scope" and "Out of Scope" sections.'
     - 'State which change types apply: Added, Modified, Removed (or a mix).'
+    - 'Include a "Compatibility Impact" section with classification
+      (None|Additive|Warning|Breaking), affected consumers, old and new behavior,
+      migration or deprecation plan, approval status, approver, and rationale.'
+    - 'Include a "Decisions Requiring User Approval" section. If none remain, state "None".'
+    - 'Do not resolve a material product, scope, contract, data, security, or architecture decision without explicit user approval.'
     - 'List every file expected to be touched, grouped by contract, database/migration,
       backend, frontend, tests.'
     - 'Keep Out of Scope items concrete enough to detect scope creep.'
     - 'Create proposals for new features in the dedicated feature worktree, not in the primary worktree.'
   design:
+    - 'Include a "Decisions Requiring User Approval" section. If none remain, state "None".'
+    - 'Include a "Compatibility Impact" section with classification
+      (None|Additive|Warning|Breaking), affected consumers, old and new behavior,
+      migration or deprecation plan, approval status, approver, and rationale.'
+    - 'Ask the user and stop before resolving any material design trade-off that is not already approved.'
     - 'Document SQL/schema impact: tables, columns, constraints, and any pgvector index
       change (index type, operator class, distance operator, expected query); otherwise
       state "No DB/pgvector impact".'
@@ -62,6 +79,7 @@ rules:
   tasks:
     - 'Each task is atomic: exactly one unit of work with its own verification step and
       the exact command or evidence it produces.'
+    - 'Do not convert an unresolved material decision into an implementation task; stop and ask the user first.'
     - 'Tests are created in the same task as the behavior they cover; never defer tests
       to a later group.'
     - 'Every implementation group (Contract, Database/Alembic, Backend, Frontend) includes
@@ -84,10 +102,12 @@ rules:
 operations:
   apply:
     guidance:
-      - 'Implement changes only from a dedicated feature worktree at ../rag_brain-wt/<slug>, relative to the primary repository root.'
+      - 'Implement changes only from a dedicated feature worktree at ../talipot-wt/<slug>, relative to the primary repository root.'
       - 'Use a feature/<slug> branch created from develop.'
       - 'Do not implement changes directly on master or develop.'
       - 'Keep OpenSpec artifacts and implementation changes for one feature in the same worktree and branch.'
+      - 'Before implementation, confirm that all material decisions in the planning artifacts have explicit user approval; stop and ask if any are unresolved.'
+      - 'Minor implementation assumptions are allowed only when they preserve approved scope and observable behavior; record them rather than silently changing the plan.'
       - 'Before completion, apply the repository code review checklist and verify every
         security-sensitive behavior with tests or explicit command evidence.'
   archive:
@@ -95,3 +115,78 @@ operations:
       - 'Archive an active feature change from its dedicated feature worktree and branch before integration.'
       - 'Verify that the change is complete and all required verification commands pass before archiving.'
       - 'Do not archive or modify an unrelated active change.'
+
+lifecycle:
+  actions:
+    decision-gate:
+      title: User decision gate
+      description: Check for unresolved material decisions before continuing an OpenSpec lifecycle step.
+      instructions: |
+        Inspect the relevant change context and planning artifacts for unresolved
+        material decisions about scope, observable behavior, contracts, data,
+        security, authorization, UX, compatibility, migrations, architecture, or
+        meaningful trade-offs. If any exist, ask concise questions and stop the
+        workflow. Do not create artifacts, implement code, or archive the change
+        until the user answers. Do not infer approval from silence. Minor
+        implementation details may proceed only when they preserve approved scope
+        and observable behavior, and the assumption must be recorded.
+    compatibility-gate:
+      title: Backward compatibility gate
+      description: Detect and report potentially breaking changes before implementation or archive.
+      instructions: |
+        Inspect the change artifacts and the repository diff before continuing.
+
+        First run `openspec show "<change-name>" --json --diff` and inspect the
+        contract against the base branch and working tree with:
+        `git diff develop...HEAD -- contracts/openapi.yaml`,
+        `git diff --cached -- contracts/openapi.yaml`, and
+        `git diff -- contracts/openapi.yaml`. If a comparison cannot be
+        performed, report the affected check as "Not verified" instead of
+        claiming compatibility.
+
+        Classify the compatibility impact as exactly one of:
+        - None: no observable contract or persistence behavior changes.
+        - Additive: only backward-compatible optional behavior is added.
+        - Warning: behavior is likely compatible but can affect exhaustive
+          clients, ordering, limits, security assumptions, defaults, or other
+          documented client assumptions.
+        - Breaking: existing clients or persisted data may fail, be rejected,
+          lose behavior, or observe incompatible semantics.
+
+        Treat these as Breaking unless evidence proves otherwise:
+        - removing or renaming requirements, endpoints, fields, parameters,
+          enum values, or status codes;
+        - making an optional request field required;
+        - changing field types, validation, authorization, pagination,
+          idempotency, or error semantics;
+        - destructive or irreversible database/data changes;
+        - removing or tightening documented behavior.
+
+        For Additive, Warning, or Breaking results, report:
+        - classification;
+        - affected consumers;
+        - old behavior and new behavior;
+        - migration or deprecation plan;
+        - approval status, approver, and rationale.
+
+        Record the result in the change's `Compatibility Impact` section.
+        During apply, show warnings and stop only for unresolved material
+        decisions. During archive, stop when the result is Breaking and the
+        change artifact lacks explicit approval and a migration or compatibility
+        plan. Never silently downgrade a Breaking result.
+  triggers:
+    - on: change.create.before
+      action: decision-gate
+      mode: auto
+    - on: change.apply.before
+      action: decision-gate
+      mode: auto
+    - on: change.apply.before
+      action: compatibility-gate
+      mode: auto
+    - on: change.archive.before
+      action: decision-gate
+      mode: auto
+    - on: change.archive.before
+      action: compatibility-gate
+      mode: auto

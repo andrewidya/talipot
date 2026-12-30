@@ -1,7 +1,7 @@
-# Wireframes — RAG Brain Admin Console
+# Wireframes — Talipot RAG Admin Console
 
 Status: Draft
-Last updated: 2026-12-16
+Last updated: 2026-12-29
 Related: `docs/design-system.md`, `docs/design-tokens.md`,
 `docs/rbac-matrix.md`, `docs/api-conventions.md`
 
@@ -21,7 +21,7 @@ Content max 90rem with 32px gutters.
 
 ```text
 ┌──────────────────┬─────────────────────────────────────────────────────────┐
-│ RAG Brain        │ Breadcrumb / workspace badge       Theme  Account menu  │
+│ Talipot RAG        │ Breadcrumb / workspace badge       Theme  Account menu  │
 │ [<] collapse     ├─────────────────────────────────────────────────────────┤
 │                  │ Page header                                             │
 │ Dashboard        │ Title                                      [Primary]     │
@@ -55,14 +55,14 @@ Shell rules:
 | Login | Yes | Redirect | Redirect | Redirect | Redirect |
 | Accept Invite | Yes, with valid token | Yes | Yes | Yes | Yes |
 | Dashboard | No | Read | Read | Read | Read |
-| Documents | No | Read visible docs | Create/update visible docs | Manage metadata + ACL | Manage metadata + ACL |
+| Documents | No | Read visible docs | Create/update/delete ACL-contained docs | Manage metadata + ACL + delete | Manage metadata + ACL + delete |
 | Playground | No | Search own ACL | Search own ACL | Search own ACL | Search own ACL |
 | Collections | No | Read | Read | Create/update/delete | Create/update/delete |
 | API Keys | No | No | No | Manage | Manage |
 | MCP Connections | No | No | No | Read/copy | Read/copy |
 | Members | No | No | No | Invite/update/remove non-owner | Full, last-owner guard |
 | Audit | No | No | No | Read | Read |
-| Settings | No | No | No | Read/update workspace settings | Full |
+| Settings | No | Read safe settings | Read safe settings | Read/update workspace settings | Full |
 
 Denied pages return a permission state that does not reveal hidden resources.
 
@@ -70,7 +70,7 @@ Denied pages return a permission state that does not reveal hidden resources.
 
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│                        RAG Brain                         │
+│                        Talipot RAG                         │
 │                                                          │
 │                 ┌──────────────────────┐                 │
 │                 │ Sign in              │                 │
@@ -104,7 +104,7 @@ Denied pages return a permission state that does not reveal hidden resources.
 
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│                        RAG Brain                         │
+│                        Talipot RAG                         │
 │                                                          │
 │            ┌──────────────────────────────┐              │
 │            │ Join Acme Knowledge          │              │
@@ -186,6 +186,7 @@ Detail sheet (opens from row):
 │ Ingestion timeline           │
 │ ACL labels                   │
 │ [Inspect chunks] [Retry]     │
+│ [Delete]                     │
 └──────────────────────────────┘
 ```
 
@@ -198,6 +199,12 @@ Detail sheet (opens from row):
   editing of ACL for editors.
 - Detail sheet: metadata, ingestion timeline, chunk count, chunk inspector,
   retry, delete. ACL changes are admin/owner only and confirmed.
+- Delete opens a destructive confirmation dialog naming the document and stating
+  that metadata, ingestion data, and the private source file are permanently
+  removed. Editors see the action only when every document ACL label is held.
+- During deletion the confirm button is disabled. On `204`, close the dialog,
+  invalidate list/detail data, and remove the row. `403`, `404`, and session
+  expiry use safe messages without exposing hidden resources.
 - Upload progress is per file. Failed files show reason and retry.
 - Empty state: "No documents yet." with Upload action.
 - Filtered-empty: "No documents match these filters." with Clear filters.
@@ -279,8 +286,8 @@ Scoped credentials for REST and MCP clients.
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ Name          Prefix       Scopes        ACL roles     Last used   ...   │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Agent prod    rbk_ab12...  read          finance       2 min ago   ...   │
-│ Ingest bot    rbk_cd34...  ingest        legal         1 day ago   ...   │
+│ Agent prod    tlpt_ab12...  read          finance       2 min ago   ...   │
+│ Ingest bot    tlpt_cd34...  ingest        legal         1 day ago   ...   │
 └──────────────────────────────────────────────────────────────────────────┘
 
 Create dialog:
@@ -296,7 +303,7 @@ Create dialog:
 Secret reveal (one time):
 ┌──────────────────────────────────────┐
 │ Copy this key now                    │
-│ rbk_ab12_secret...        [Copy]     │
+│ tlpt_ab12_secret...        [Copy]     │
 │ It cannot be shown again.            │
 │ [I have stored it]                   │
 └──────────────────────────────────────┘
@@ -323,7 +330,7 @@ Endpoint
 https://api.example.com/mcp                    [Copy]
 
 Authentication
-Authorization: Bearer ${RAG_BRAIN_API_KEY}     [Copy]
+Authorization: Bearer ${TALIPOT_API_KEY}     [Copy]
 
 Client configuration
 ┌──────────────────────────────────────────────┐
@@ -333,7 +340,7 @@ Client configuration
 
 Setup steps
 1. Create an API key with read scope.
-2. Set RAG_BRAIN_API_KEY in the client environment.
+2. Set TALIPOT_API_KEY in the client environment.
 3. Add the configuration and run a search tool.
 ```
 
@@ -397,7 +404,7 @@ Read-only record of administrative and authorization events.
 │ Time                 Actor          Action              Target    Result  │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ 2026-12-16 10:42:11  ana@...        member.role_changed   budi@...  ok      │
-│ 2026-12-16 10:40:02  api:rbk_ab12   search.denied         doc_123   denied  │
+│ 2026-12-16 10:40:02  api:tlpt_ab12   search.denied         doc_123   denied  │
 └──────────────────────────────────────────────────────────────────────────┘
 
 Detail sheet:

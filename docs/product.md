@@ -1,12 +1,12 @@
-# Product Brief — RAG Brain (working name)
+# Product Brief — Talipot RAG
 
 Status: Draft
 Owner: TBD
-Last updated: 2026-12-16
+Last updated: 2026-12-29
 
 ## 1. Summary
 
-RAG Brain is a headless, multi-tenant knowledge retrieval service for AI agents
+Talipot RAG is a headless, multi-tenant knowledge retrieval service for AI agents
 and internal applications. It ingests documents, chunks and embeds them, and
 exposes scoped retrieval over HTTP and MCP with citations, relevance scores, and
 role-based access control.
@@ -34,6 +34,8 @@ minutes.
 - MCP-first: streamable HTTP for remote clients, stdio wrapper for local clients.
 - HTTP API for custom integrations.
 - Admin console for ingestion, access control, keys, and diagnostics.
+- Role-scoped operational visibility for ingestion, retrieval activity, and worker
+  availability without exposing protected content.
 - Retrieval-only: returns chunks, scores, and citations; no generated answers.
 
 ## 5. Personas
@@ -88,6 +90,8 @@ provable denial and audit trails.
 5. Agent calls `search_knowledge`; results are tenant- and ACL-filtered, with
    document title, chunk index, score, and citation metadata.
 6. If ingestion fails, operator inspects the error, fixes the source, and retries.
+7. An authorized operator can permanently delete a document; database records are
+   removed immediately and the private source file is cleaned asynchronously.
 
 ## 9. MVP Scope
 
@@ -105,6 +109,8 @@ provable denial and audit trails.
 - API keys with `read` and `ingest` scopes.
 - MCP streamable HTTP endpoint and stdio wrapper.
 - Audit log and usage metrics.
+- Hard-delete document lifecycle with ACL/RBAC enforcement, auditability, and
+  durable raw-object cleanup.
 - Admin console: Login, Accept Invite, Dashboard, Documents, Playground,
   Collections, API Keys, MCP Connections, Members, Audit, Settings.
 
@@ -137,6 +143,18 @@ provable denial and audit trails.
 - FR-11: Document metadata visibility follows ACL for `editor`/`viewer`;
   `owner`/`admin` may inspect metadata for administration, but metadata access
   never grants content access and is audited.
+- FR-12: Operational summaries are tenant-scoped and role-scoped; editors/viewers
+  receive only ACL-visible collection/document counts and ingestion statuses.
+- FR-13: Workspace settings expose only an approved safe deployment allowlist;
+  mutations are owner/admin-only, CSRF-protected, atomic, and audited.
+- FR-14: REST search telemetry records bounded outcomes without query text,
+  retrieved content, embeddings, credentials, or authorization headers.
+- FR-15: Authorized human sessions can hard-delete documents in any ingestion state;
+  deletion removes dependent database records, audits the action, and persists a
+  retryable raw-object cleanup intent atomically.
+- FR-16: Ingestion finalization cannot recreate a document after deletion commits,
+  and replaying an idempotent ingestion result for a deleted document returns
+  not-found without recreating it.
 
 ## 11. Non-Functional Requirements
 
@@ -182,7 +200,6 @@ provable denial and audit trails.
 
 ## 15. Open Questions
 
-- Final product name and brand.
 - Authentication provider: email/password, OAuth, or external IdP.
 - Self-serve creation of additional workspaces vs seeded/admin-created.
 - Multilingual retrieval requirement.

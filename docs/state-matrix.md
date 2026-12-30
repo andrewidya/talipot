@@ -1,7 +1,7 @@
-# State Matrix — RAG Brain Admin Console
+# State Matrix — Talipot RAG Admin Console
 
 Status: Draft
-Last updated: 2026-12-16
+Last updated: 2026-12-29
 Related: `docs/wireframes.md`, `docs/design-system.md`,
 `docs/api-conventions.md`, `docs/testing-strategy.md`
 
@@ -67,7 +67,7 @@ Rules:
 | MCP Connections | Config skeleton | No read key guidance | n/a | Config load error | No page access | Copy/clipboard unavailable |
 | Members | Table skeleton | Owner only + Invite | No matches + Clear | Table error + Retry | No page access | Pending invite expiry unknown |
 | Audit | Table skeleton | No events | No matches + Clear | Table error + Retry | No page access | Metadata redacted |
-| Settings | Form skeleton | n/a | n/a | Load error + Retry | Read-only or no access | Some fields unavailable |
+| Settings | Form skeleton | n/a | n/a | Load error + Retry | Safe read-only for editor/viewer; no mutation | Some fields unavailable |
 
 ## 5. Data Table Contract
 
@@ -114,6 +114,9 @@ Rules:
 - Disable the submit button during flight, but do not clear user input on failure.
 - After success, refresh the list or detail from the server; do not trust the
   mutation response alone when the contract does not guarantee full state.
+- Document deletion is never optimistic. While submitting, disable duplicate
+  actions; on success close the dialog, invalidate list/detail data, and remove
+  the deleted row. A `404` means the document is no longer available.
 
 ## 7. Ingestion States
 
@@ -154,7 +157,7 @@ Polling:
 
 | Action | Confirmation | Guard |
 |---|---|---|
-| Delete document | Type-free confirm with document name | Admin/owner or owner of upload per contract |
+| Delete document | Type-free confirm with document name | Owner/admin, or editor whose ACL roles contain every document label |
 | Delete collection | Confirm; blocked when documents exist | Shows blocking count |
 | Revoke API key | Confirm with key name; immediate effect | Admin/owner |
 | Remove member | Confirm with member identity | Cannot remove last owner |
@@ -168,6 +171,8 @@ default-focus the destructive button.
 ## 10. Polling and Freshness
 
 - Dashboard metrics: refresh every 30 seconds while visible; include manual refresh.
+- Operational summary widgets show a last-updated timestamp and retain healthy
+  widgets when another summary section is unavailable.
 - Documents: refresh every 5 seconds while an active ingestion row is visible.
 - Audit: manual refresh; no background polling.
 - Playground: no polling.

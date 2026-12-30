@@ -1,8 +1,8 @@
-# Backend Constitution: RAG Brain API & Engine
+# Backend Constitution: Talipot RAG API & Engine
 
 ## 1. Tech Stack & Contract-First Boundaries
 - **Runtime & Tools:** Python 3.14+, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16 + `pgvector`, `fastembed` (ONNX), `uv`.
-- **Contract-First Rule:** NEVER manually edit `app/schemas/generated/models.py`. All request/response Pydantic models MUST come from `contracts/openapi.yaml` via `make generate`.
+- **Contract-First Rule:** NEVER manually edit `talipot/schemas/generated/models.py`. All request/response Pydantic models MUST come from `contracts/openapi.yaml` via `make generate`.
 - **Dependency Management:** Always use `uv add` / `uv run`. Never use `pip` directly.
 
 ## 2. Database & Alembic Migration Rules
@@ -15,13 +15,20 @@
 - **Atomic Ingestion:** Wrap document metadata creation and bulk chunk insertion in a single database transaction (`db.flush()` for parent ID, `db.commit()` at the end, `db.rollback()` on error).
 
 ## 3. ML Models & RAG Pipeline Rules
-- **Singleton Model Loading:** Load `TextEmbedding` and `TextCrossEncoder` (`fastembed`) ONCE during FastAPI startup via `lifespan` in `app/core/ml_models.py`. NEVER instantiate models inside route handlers or service functions.
+- **Singleton Model Loading:** Load `TextEmbedding` and `TextCrossEncoder` (`fastembed`) ONCE during FastAPI startup via `lifespan` in `talipot/core/ml_models.py`. NEVER instantiate models inside route handlers or service functions.
 - **Embedding Model Consistency:** If using E5 models (`intfloat/multilingual-e5-*`), always prepend `"passage: "` during ingestion and `"query: "` during retrieval.
 - **Mandatory RBAC Pre-Filtering:** Every retrieval SQL query MUST filter by `tenant_id` and `allowed_roles` overlap (`&&`) BEFORE or DURING vector/keyword ranking. Never filter permissions in Python after fetching chunks.
 
 ## 4. Clean Architecture & Testing
-- **Decoupled Services:** Keep all parsing, chunking, ingestion, and retrieval logic inside `app/services/`. Services must NOT import `fastapi` (`HTTPException`, `Request`, `UploadFile`).
+- **Decoupled Services:** Keep all parsing, chunking, ingestion, and retrieval logic inside `talipot/services/`. Services must NOT import `fastapi` (`HTTPException`, `Request`, `UploadFile`).
 - **Verification:** Every new service or endpoint MUST include `pytest` tests in `tests/` covering happy paths, RBAC isolation (unauthorized role returns empty), and empty-result edge cases. Run `uv run pytest` before completing any task.
+
+## 4.1 Code Quality & Readability
+- Apply the repository-wide readability rules in the root `AGENTS.md`.
+- Keep service and endpoint functions focused; extract helpers when validation, authorization, persistence, audit, and response construction become difficult to scan together.
+- Prefer domain-specific names over generic names such as `data`, `item`, or `value`.
+- Keep security, transaction, concurrency, and compatibility comments brief and explain the reason for the decision.
+- Keep Ruff complexity checks passing; a function above the configured complexity threshold is a refactoring signal.
 
 ## 5. Security Rules
 - **Tenant Isolation:** Every protected query MUST scope results by `tenant_id`; retrieval MUST apply role/ACL filters in SQL before ranking or fetching results.

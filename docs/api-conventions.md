@@ -1,7 +1,7 @@
 # API Conventions
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-29
 Related: `contracts/openapi.yaml`, `docs/architecture.md`, `docs/rbac-matrix.md`
 
 ## 1. Principles
@@ -40,7 +40,8 @@ Rules:
 - Read endpoints never accept `acl_roles`.
 - Cookie-authenticated mutations require `X-CSRF-Token`.
 - The MVP provisions one workspace per deployment and has no tenant-switching endpoint.
-- API key format: `rbk_<prefix>_<secret>`; only the prefix is stored in clear.
+- API key format: `tlpt_<prefix>_<secret>`; only the prefix and Argon2id hash are
+  persisted. The full secret is returned only by successful creation.
 
 ## 4. Resource and Field Conventions
 
@@ -74,7 +75,9 @@ Workspace and access:
 
 | Method | Path | Auth |
 |---|---|---|
-| GET, PATCH | `/v1/workspace` | Session |
+| GET | `/v1/workspace` | Session |
+| GET | `/v1/workspace/settings` | Session |
+| PATCH | `/v1/workspace/settings` | Session + CSRF |
 | GET | `/v1/members` | Session |
 | PATCH, DELETE | `/v1/members/{user_id}` | Session |
 | GET, POST | `/v1/invitations` | Session |
@@ -108,7 +111,7 @@ Operations:
 | DELETE | `/v1/api-keys/{key_id}` | Session |
 | GET | `/v1/mcp/info` | Session |
 | GET | `/v1/audit-events` | Session |
-| GET | `/v1/usage` | Session |
+| GET | `/v1/observability/summary` | Session |
 
 MCP:
 
@@ -163,6 +166,18 @@ Headers:
 - `Location` for created or accepted resources.
 - `X-Request-ID` on every response.
 - `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`.
+- `Cache-Control: no-store` on session, audit, invitation, search,
+  observability, workspace-settings, API-key, and MCP responses.
+
+Observability and settings:
+
+- The observability summary accepts only `1h`, `24h`, `7d`, or `30d`; omitted
+  windows default to `24h`.
+- The summary is session-only and derives tenant identity from the authenticated
+  principal.
+- Workspace settings expose only the approved safe deployment allowlist.
+- Settings updates accept only the editable workspace name and require CSRF for
+  cookie-authenticated mutations.
 
 ## 7. Status Codes and Error Codes
 
@@ -209,16 +224,25 @@ Validation errors put field-level details in `error.details`.
 
 - `Idempotency-Key` is supported on create and ingest endpoints.
 - Scope: tenant + route + key.
-- TTL: 24 hours.
+- TTL: `IDEMPOTENCY_TTL_HOURS`, default 24 hours, accepted range 1–168 hours.
 - Same key with a different payload returns `409`.
 - Concurrent identical requests are serialized; later requests replay the first
   committed response.
 - If the owning transaction rolls back, a later request may execute normally.
+- API-key creation replays safe metadata and never discloses its one-time secret a
+  second time.
+- REST upload and MCP `ingest_text` replay returns generic not-found when the
+  document in the stored result was hard-deleted. The stored payload is not
+  returned and the document is not recreated.
 - Document upload deduplicates by `(tenant_id, collection_id, content_hash)`.
 - A duplicate upload returns the existing document with `deduplicated: true`.
 - Reindex while a job is active returns `202` with the active job.
-- `DELETE` is idempotent within the tenant; missing same-tenant resources return
-  `204`, cross-tenant resources return `404`.
+- `DELETE` is a hard delete for documents. Missing same-tenant and cross-tenant
+  resources return `404`; a committed deletion is not replayed and does not create
+  another audit event or cleanup intent.
+- Document deletion requires a CSRF-protected console session. Owners/admins may
+  delete any tenant document; editors may delete only documents whose complete
+  `allowed_roles` set is contained by their ACL roles. API keys are rejected.
 
 ## 10. Uploads
 
@@ -259,7 +283,7 @@ Rules:
 - `query` length: 1 to 2000 characters.
 - `top_k`: 1 to 50, default 8.
 - `collection_ids`: optional; empty means all visible collections.
-- `rerank`: default true.
+- `rerank`: default false.
 - No `tenant_id` and no `acl_roles` in the request.
 - No arbitrary metadata filters in MVP.
 
@@ -270,30 +294,28 @@ Response:
   "results": [
     {
       "document_id": "018f...",
+      "collection_id": "018f...",
       "document_title": "Employee Handbook",
       "chunk_id": "018f...",
       "chunk_index": 3,
       "content": "...",
-      "score": 0.82,
+      "allowed_roles": ["public"],
+      "final_score": 0.82,
       "vector_score": 0.79,
       "keyword_score": 0.61,
+      "rrf_score": 0.72,
       "rerank_score": 0.91,
-      "citation": {
-        "page_from": 4,
-        "page_to": 4
-      }
+      "page_start": 4,
+      "page_end": 4,
+      "citation": "document:018f0000-0000-0000-0000-000000000000#chunk:3"
     }
   ],
-  "meta": {
-    "candidate_count": 100,
-    "rerank": true,
-    "latency_ms": 214
-  }
+  "rerank_applied": true
 }
 ```
 
-`score` is the final ranking score. Component scores are diagnostic and may be
-absent when rerank is disabled.
+`final_score` is the final ranking score. Component scores are diagnostic and may
+be absent when rerank is disabled.
 
 ## 12. Async Ingestion
 
@@ -319,7 +341,9 @@ Rules:
 - Read tools never accept tenant or ACL parameters.
 - `ingest_text` accepts `acl_roles`, constrained to the key's ACL roles.
 - Tool errors are MCP tool errors, not HTTP envelopes.
-- Every tool result includes a `request_id` in metadata.
+- Every stable tool error includes a machine-readable code and `request_id`.
+- MCP success and error responses use `Cache-Control: no-store` where the transport
+  supports response headers.
 
 ## 14. Security Headers and CORS
 
@@ -360,6 +384,4 @@ Rules:
 - Final auth endpoints and login flow.
 - Whether search supports metadata filters in MVP.
 - Multipart encoding for repeated `acl_roles`.
-- MCP tool result shape and pagination.
-- API key prefix length and rotation policy.
 - Whether to expose total counts for small lists.

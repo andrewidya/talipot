@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: RAG Brain API
+  title: Talipot RAG API
   version: 0.1.0
-  description: Contract-first REST API for the RAG Brain administration console.
+  description: Contract-first REST API for the Talipot RAG administration console.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -18,12 +18,24 @@ tags:
     description: One-time workspace invitations.
   - name: workspace
     description: Current workspace information.
+  - name: observability
+    description: Tenant-scoped operational metrics and worker health.
   - name: members
     description: Workspace membership administration.
   - name: acl-labels
     description: Tenant-global ACL label registry.
   - name: audit
     description: Tenant-scoped administrative audit events.
+  - name: collections
+    description: Tenant-scoped knowledge collections.
+  - name: documents
+    description: Tenant-scoped document metadata and uploads.
+  - name: search
+    description: Tenant- and ACL-scoped retrieval over ready document chunks.
+  - name: api-keys
+    description: Tenant-bound API-key lifecycle management.
+  - name: mcp
+    description: MCP connection information.
 paths:
   /healthz:
     get:
@@ -40,6 +52,8 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /readyz:
     get:
       tags: [health]
@@ -57,6 +71,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/auth/login:
     post:
       tags: [auth]
@@ -75,6 +91,8 @@ paths:
           headers:
             X-Request-ID:
               $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
@@ -83,8 +101,12 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/auth/logout:
     post:
       tags: [auth]
@@ -101,6 +123,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/auth/session:
     get:
       tags: [auth]
@@ -122,11 +146,20 @@ paths:
                 $ref: '#/components/schemas/SessionContext'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/auth/csrf:
     get:
       tags: [auth]
       operationId: getCsrfToken
-      summary: Issue a CSRF token for the current session
+      summary: Return the stable CSRF token for the current session
+      description: Returns the session-bound CSRF token for in-memory client use.
+        Repeated reads during the same active session return the same token while
+        the server SESSION_SECRET remains unchanged. A deployment-level
+        SESSION_SECRET rotation may change subsequently fetched tokens, but does
+        not revoke the session. The response is not cacheable.
       security:
         - sessionCookie: []
       responses:
@@ -143,6 +176,8 @@ paths:
                 $ref: '#/components/schemas/CsrfResponse'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/invitations/{identifier}:
     get:
       tags: [invitations]
@@ -155,6 +190,11 @@ paths:
       responses:
         '200':
           description: Invitation preview.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Referrer-Policy:
+              $ref: '#/components/headers/ReferrerPolicy'
           content:
             application/json:
               schema:
@@ -163,6 +203,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '410':
           $ref: '#/components/responses/Gone'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     delete:
       tags: [invitations]
       operationId: revokeInvitation
@@ -182,6 +224,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/invitations/{token}/accept:
     post:
       tags: [invitations]
@@ -194,6 +238,7 @@ paths:
           required: true
           schema:
             type: string
+            maxLength: 128
       requestBody:
         required: true
         content:
@@ -203,6 +248,11 @@ paths:
       responses:
         '200':
           description: Membership and session created.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Referrer-Policy:
+              $ref: '#/components/headers/ReferrerPolicy'
           content:
             application/json:
               schema:
@@ -215,8 +265,12 @@ paths:
           $ref: '#/components/responses/Gone'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/invitations:
     get:
       tags: [invitations]
@@ -238,6 +292,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     post:
       tags: [invitations]
       operationId: createInvitation
@@ -255,6 +311,11 @@ paths:
       responses:
         '201':
           description: Invitation created. The link is returned once.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Referrer-Policy:
+              $ref: '#/components/headers/ReferrerPolicy'
           content:
             application/json:
               schema:
@@ -265,8 +326,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/workspace:
     get:
       tags: [workspace]
@@ -283,6 +348,93 @@ paths:
                 $ref: '#/components/schemas/WorkspaceSummary'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/workspace/settings:
+    get:
+      tags: [workspace]
+      operationId: getWorkspaceSettings
+      summary: Get safe workspace and deployment settings
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Safe workspace settings.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags: [workspace]
+      operationId: updateWorkspaceSettings
+      summary: Update workspace metadata
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceSettingsRequest'
+      responses:
+        '200':
+          description: Updated workspace settings.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/observability/summary:
+    get:
+      tags: [observability]
+      operationId: getObservabilitySummary
+      summary: Get the role-scoped operational summary
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: window
+          in: query
+          schema:
+            $ref: '#/components/schemas/ObservabilityWindow'
+      responses:
+        '200':
+          description: Current operational summary.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/members:
     get:
       tags: [members]
@@ -304,6 +456,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/members/{user_id}:
     patch:
       tags: [members]
@@ -337,6 +491,10 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     delete:
       tags: [members]
       operationId: removeMember
@@ -357,6 +515,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/acl-labels:
     get:
       tags: [acl-labels]
@@ -373,6 +533,8 @@ paths:
                 $ref: '#/components/schemas/AclLabelList'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     post:
       tags: [acl-labels]
       operationId: createAclLabel
@@ -402,6 +564,10 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/audit-events:
     get:
       tags: [audit]
@@ -410,34 +576,38 @@ paths:
       security:
         - sessionCookie: []
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Cursor'
-        - name: actor
-          in: query
-          schema:
-            type: string
-        - name: action
-          in: query
-          schema:
-            type: string
-        - name: result
-          in: query
-          schema:
-            type: string
-        - name: resource_type
-          in: query
-          schema:
-            type: string
-        - name: from
-          in: query
-          schema:
-            type: string
-            format: date-time
-        - name: to
-          in: query
-          schema:
-            type: string
-            format: date-time
+         - $ref: '#/components/parameters/Limit'
+         - $ref: '#/components/parameters/Cursor'
+         - name: actor
+           in: query
+           schema:
+             type: string
+             maxLength: 255
+         - name: action
+           in: query
+           schema:
+             type: string
+             maxLength: 120
+         - name: result
+           in: query
+           schema:
+             type: string
+             maxLength: 32
+         - name: resource_type
+           in: query
+           schema:
+             type: string
+             maxLength: 80
+         - name: from
+           in: query
+           schema:
+             type: string
+             format: date-time
+         - name: to
+           in: query
+           schema:
+             type: string
+             format: date-time
       responses:
         '200':
           description: Audit events.
@@ -452,20 +622,591 @@ paths:
                 $ref: '#/components/schemas/AuditEventList'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/collections:
+    get:
+      tags: [collections]
+      operationId: listCollections
+      summary: List tenant collections
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Tenant-scoped collections.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [collections]
+      operationId: createCollection
+      summary: Create a collection
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCollectionRequest'
+      responses:
+        '201':
+          description: Collection created.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/collections/{collection_id}:
+    get:
+      tags: [collections]
+      operationId: getCollection
+      summary: Get a collection
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      responses:
+        '200':
+          description: Collection metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags: [collections]
+      operationId: updateCollection
+      summary: Update collection configuration
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCollectionRequest'
+      responses:
+        '200':
+          description: Updated collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [collections]
+      operationId: deleteCollection
+      summary: Delete an empty collection
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Collection deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents:
+    get:
+      tags: [documents]
+      operationId: listDocuments
+      summary: List visible document metadata
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: ACL-filtered document metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [documents]
+      operationId: uploadDocument
+      summary: Upload a document for asynchronous ingestion
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/OptionalCsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadDocumentRequest'
+      responses:
+        '200':
+          description: Upload deduplicated to an existing document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentUploadResponse'
+        '202':
+          description: Document accepted and queued for ingestion.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentUploadResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}:
+    get:
+      tags: [documents]
+      operationId: getDocument
+      summary: Get visible document metadata
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Document metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [documents]
+      operationId: deleteDocument
+      summary: Permanently delete a document
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Document and dependent ingestion data were deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}/retry:
+    post:
+      tags: [documents]
+      operationId: retryDocument
+      summary: Retry a failed document ingestion job
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Document ingestion was queued for retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetryDocumentResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}/reindex:
+    post:
+      tags: [documents]
+      operationId: reindexDocument
+      summary: Reindex a document
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/OptionalCsrfToken'
+      responses:
+        '202':
+          description: Document ingestion was queued for reindexing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReindexDocumentResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}/chunks:
+    get:
+      tags: [documents]
+      operationId: listDocumentChunks
+      summary: List ACL-visible chunks for a document
+      description: Non-ready documents return an empty list. Chunk ACLs are applied in SQL.
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Ordered, ACL-filtered document chunks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChunkList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/documents/{document_id}/chunks/{chunk_id}:
+    get:
+      tags: [documents]
+      operationId: getDocumentChunk
+      summary: Get an ACL-visible document chunk
+      description: Chunk ACLs are applied in SQL before content is returned.
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/ChunkId'
+      responses:
+        '200':
+          description: Document chunk with provenance and embedding metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chunk'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/search:
+    post:
+      tags: [search]
+      operationId: searchContent
+      summary: Search authorized ready document chunks
+      description: Search uses tenant and ACL SQL pre-filtering before ranking for session and bearer API-key principals.
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+            examples:
+              hybrid:
+                value:
+                  query: "incident response runbook"
+                  collection_ids: []
+                  top_k: 8
+                  rerank: false
+      responses:
+        '200':
+          description: Ranked authorized search results.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/api-keys:
+    post:
+      tags: [api-keys]
+      operationId: createApiKey
+      summary: Create a tenant-bound API key
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApiKeyRequest'
+      responses:
+        '201':
+          description: API key created. The secret is returned once.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedApiKey'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    get:
+      tags: [api-keys]
+      operationId: listApiKeys
+      summary: List tenant API keys
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Redacted API-key metadata.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/api-keys/{key_id}:
+    delete:
+      tags: [api-keys]
+      operationId: revokeApiKey
+      summary: Revoke a tenant API key
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: API key revoked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/mcp/info:
+    get:
+      tags: [mcp]
+      operationId: getMcpInfo
+      summary: Get MCP connection guidance
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Non-secret MCP connection information.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpInfo'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: rag_session
+      name: talipot_session
       description: Server-side console session cookie.
+    bearerApiKey:
+      type: http
+      scheme: bearer
+      description: Tenant-bound API key with read and ingest scopes.
   headers:
     XRequestId:
       description: Request identifier for tracing and audit correlation.
       schema:
         type: string
+    NoStore:
+      description: Prevents sensitive authentication or invitation data from being cached.
+      schema:
+        type: string
+        const: no-store
+    ReferrerPolicy:
+      description: Prevents bearer invitation URLs from being sent as referrers.
+      schema:
+        type: string
+        const: no-referrer
   parameters:
     CsrfToken:
       name: X-CSRF-Token
@@ -473,14 +1214,50 @@ components:
       required: true
       schema:
         type: string
+    OptionalCsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
     InvitationIdentifier:
       name: identifier
       in: path
       required: true
       schema:
         type: string
+        maxLength: 128
     UserId:
       name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CollectionId:
+      name: collection_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ChunkId:
+      name: chunk_id
       in: path
       required: true
       schema:
@@ -499,6 +1276,7 @@ components:
       in: query
       schema:
         type: string
+        maxLength: 512
   responses:
     Unauthenticated:
       description: Missing or invalid credentials.
@@ -546,8 +1324,26 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
+    PayloadTooLarge:
+      description: Request body exceeds the configured maximum size.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnsupportedMediaType:
+      description: The uploaded file type is not supported.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
     ServiceUnavailable:
       description: Dependency unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InternalServerError:
+      description: Unexpected server failure with no implementation details.
       content:
         application/json:
           schema:
@@ -600,9 +1396,11 @@ components:
         email:
           type: string
           format: email
+          maxLength: 320
         password:
           type: string
           minLength: 1
+          maxLength: 256
     AuthResponse:
       type: object
       required: [user, workspace, role, acl_roles]
@@ -642,6 +1440,8 @@ components:
       properties:
         csrf_token:
           type: string
+          minLength: 1
+          maxLength: 256
     UserSummary:
       type: object
       required: [id, email, display_name]
@@ -653,8 +1453,10 @@ components:
         email:
           type: string
           format: email
+          maxLength: 320
         display_name:
           type: string
+          maxLength: 120
     WorkspaceSummary:
       type: object
       required: [id, name, slug]
@@ -667,6 +1469,225 @@ components:
           type: string
         slug:
           type: string
+    WorkspaceDeploymentSettings:
+      type: object
+      required:
+        [embedding_model, embedding_revision, embedding_dimension,
+         worker_concurrency, upload_max_bytes, parser_max_bytes,
+         ingestion_max_attempts, retrieval_rate_limit_attempts,
+         retrieval_rate_limit_window_seconds]
+      additionalProperties: false
+      properties:
+        embedding_model:
+          type: string
+          maxLength: 128
+        embedding_revision:
+          type: string
+          maxLength: 128
+        embedding_dimension:
+          type: integer
+          minimum: 1
+        worker_concurrency:
+          type: integer
+          minimum: 1
+          maximum: 16
+        upload_max_bytes:
+          type: integer
+          minimum: 1
+        parser_max_bytes:
+          type: integer
+          minimum: 1
+        ingestion_max_attempts:
+          type: integer
+          minimum: 1
+          maximum: 10
+        retrieval_rate_limit_attempts:
+          type: integer
+          minimum: 1
+        retrieval_rate_limit_window_seconds:
+          type: integer
+          minimum: 1
+    WorkspaceSettings:
+      type: object
+      required: [id, name, slug, deployment]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          maxLength: 120
+        deployment:
+          $ref: '#/components/schemas/WorkspaceDeploymentSettings'
+    UpdateWorkspaceSettingsRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ObservabilityWindow:
+      type: string
+      enum: [1h, 24h, 7d, 30d]
+      default: 24h
+    SummarySection:
+      type: object
+      required: [available]
+      additionalProperties: false
+      properties:
+        available:
+          type: boolean
+        error_code:
+          type: [string, 'null']
+          maxLength: 64
+    OperationalSnapshot:
+      allOf:
+        - $ref: '#/components/schemas/SummarySection'
+        - type: object
+          additionalProperties: false
+          properties:
+            members_count:
+              type: [integer, 'null']
+              minimum: 0
+            collections_count:
+              type: [integer, 'null']
+              minimum: 0
+            documents_count:
+              type: [integer, 'null']
+              minimum: 0
+            documents_by_status:
+              type: object
+              additionalProperties: false
+              properties:
+                queued: {type: integer, minimum: 0}
+                processing: {type: integer, minimum: 0}
+                ready: {type: integer, minimum: 0}
+                failed: {type: integer, minimum: 0}
+            chunks_count:
+              type: [integer, 'null']
+              minimum: 0
+            active_api_keys_count:
+              type: [integer, 'null']
+              minimum: 0
+    OperationalIngestion:
+      allOf:
+        - $ref: '#/components/schemas/SummarySection'
+        - type: object
+          additionalProperties: false
+          properties:
+            queued_count: {type: [integer, 'null'], minimum: 0}
+            processing_count: {type: [integer, 'null'], minimum: 0}
+            ready_count: {type: [integer, 'null'], minimum: 0}
+            failed_count: {type: [integer, 'null'], minimum: 0}
+            retrying_count: {type: [integer, 'null'], minimum: 0}
+            cleanup_pending_count: {type: [integer, 'null'], minimum: 0}
+            cleanup_failed_count: {type: [integer, 'null'], minimum: 0}
+            oldest_queued_at:
+              type: [string, 'null']
+              format: date-time
+            oldest_queued_age_seconds:
+              type: [number, 'null']
+              minimum: 0
+            oldest_cleanup_at:
+              type: [string, 'null']
+              format: date-time
+    OperationalActivity:
+      allOf:
+        - $ref: '#/components/schemas/SummarySection'
+        - type: object
+          additionalProperties: false
+          properties:
+            search_count: {type: [integer, 'null'], minimum: 0}
+            search_failure_count: {type: [integer, 'null'], minimum: 0}
+            mcp_search_count: {type: [integer, 'null'], minimum: 0}
+            average_latency_ms: {type: [number, 'null'], minimum: 0}
+    WorkerStatus:
+      type: object
+      required:
+        [
+          worker_id,
+          role,
+          status,
+          started_at,
+          last_heartbeat_at,
+          capacity,
+          stale,
+          restart_count,
+        ]
+      additionalProperties: false
+      properties:
+        worker_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [ingestion, document_cleanup]
+        status:
+          type: string
+          enum: [starting, ready, stopping, stopped]
+        started_at:
+          type: string
+          format: date-time
+        last_heartbeat_at:
+          type: string
+          format: date-time
+        stopped_at:
+          type: [string, 'null']
+          format: date-time
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 128
+        stale:
+          type: boolean
+        restart_count:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        last_failure_code:
+          type: [string, 'null']
+          maxLength: 64
+        last_failure_at:
+          type: [string, 'null']
+          format: date-time
+    OperationalWorkers:
+      allOf:
+        - $ref: '#/components/schemas/SummarySection'
+        - type: object
+          additionalProperties: false
+          properties:
+            workers:
+              type: array
+              maxItems: 100
+              items:
+                $ref: '#/components/schemas/WorkerStatus'
+    OperationalSummary:
+      type: object
+      required: [generated_at, role, window, snapshot, ingestion, activity, workers]
+      additionalProperties: false
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        role:
+          $ref: '#/components/schemas/Role'
+        window:
+          $ref: '#/components/schemas/ObservabilityWindow'
+        snapshot:
+          $ref: '#/components/schemas/OperationalSnapshot'
+        ingestion:
+          $ref: '#/components/schemas/OperationalIngestion'
+        activity:
+          $ref: '#/components/schemas/OperationalActivity'
+        workers:
+          $ref: '#/components/schemas/OperationalWorkers'
     Role:
       type: string
       enum: [owner, admin, editor, viewer]
@@ -682,8 +1703,10 @@ components:
         acl_roles:
           type: array
           minItems: 1
+          maxItems: 64
           items:
             type: string
+            maxLength: 64
         created_at:
           type: string
           format: date-time
@@ -700,13 +1723,16 @@ components:
         email:
           type: string
           format: email
+          maxLength: 320
         role:
           $ref: '#/components/schemas/Role'
         acl_roles:
           type: array
           minItems: 1
+          maxItems: 64
           items:
             type: string
+            maxLength: 64
         expires_at:
           type: string
           format: date-time
@@ -721,13 +1747,16 @@ components:
         email:
           type: string
           format: email
+          maxLength: 320
         role:
           $ref: '#/components/schemas/Role'
         acl_roles:
           type: array
           minItems: 1
+          maxItems: 64
           items:
             type: string
+            maxLength: 64
         expires_at:
           type: string
           format: date-time
@@ -752,6 +1781,7 @@ components:
       properties:
         items:
           type: array
+          maxItems: 100
           items:
             $ref: '#/components/schemas/Invitation'
         next_cursor:
@@ -764,14 +1794,17 @@ components:
         email:
           type: string
           format: email
+          maxLength: 320
         role:
           type: string
           enum: [admin, editor, viewer]
         acl_roles:
           type: array
           minItems: 1
+          maxItems: 64
           items:
             type: string
+            maxLength: 64
     AcceptInvitationRequest:
       type: object
       required: [email, display_name, password]
@@ -780,6 +1813,7 @@ components:
         email:
           type: string
           format: email
+          maxLength: 320
         display_name:
           type: string
           minLength: 1
@@ -787,6 +1821,7 @@ components:
         password:
           type: string
           minLength: 12
+          maxLength: 256
     MemberList:
       type: object
       required: [items, next_cursor]
@@ -794,6 +1829,7 @@ components:
       properties:
         items:
           type: array
+          maxItems: 100
           items:
             $ref: '#/components/schemas/Member'
         next_cursor:
@@ -809,8 +1845,10 @@ components:
         acl_roles:
           type: array
           minItems: 1
+          maxItems: 64
           items:
             type: string
+            maxLength: 64
     AclLabel:
       type: object
       required: [id, name, created_at]
@@ -845,6 +1883,497 @@ components:
           minLength: 1
           maxLength: 64
           pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+    Collection:
+      type: object
+      required: [id, name, chunk_size, chunk_overlap, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        chunk_size:
+          type: integer
+          minimum: 128
+          maximum: 2048
+          default: 512
+        chunk_overlap:
+          type: integer
+          minimum: 0
+          maximum: 512
+          default: 64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CollectionList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Collection'
+        next_cursor:
+          type: [string, 'null']
+    CreateCollectionRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        chunk_size:
+          type: integer
+          minimum: 128
+          maximum: 2048
+        chunk_overlap:
+          type: integer
+          minimum: 0
+          maximum: 512
+    UpdateCollectionRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        chunk_size:
+          type: integer
+          minimum: 128
+          maximum: 2048
+        chunk_overlap:
+          type: integer
+          minimum: 0
+          maximum: 512
+    DocumentStatus:
+      type: string
+      enum: [queued, processing, ready, failed]
+    Document:
+      type: object
+      required:
+        [id, collection_id, title, original_filename, mime_type, size_bytes,
+         content_hash, status, allowed_roles, metadata, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        collection_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        original_filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        mime_type:
+          type: string
+          maxLength: 120
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 26214400
+        content_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        allowed_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 64
+        metadata:
+          type: object
+          additionalProperties: true
+        processing:
+          $ref: '#/components/schemas/ProcessingMetadata'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    DocumentList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Document'
+        next_cursor:
+          type: [string, 'null']
+    FailureDetail:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z0-9][a-z0-9_.-]*$'
+        message:
+          type: string
+          minLength: 1
+          maxLength: 256
+        retryable:
+          type: boolean
+          default: false
+    ProcessingProvenance:
+      type: object
+      required:
+        [parser_version, chunker_version, embedding_model,
+         embedding_revision, embedding_dimension, embedding_prefix]
+      additionalProperties: false
+      properties:
+        parser_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        chunker_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        embedding_model:
+          type: string
+          const: intfloat/multilingual-e5-small
+        embedding_revision:
+          type: string
+          minLength: 1
+          maxLength: 128
+        embedding_dimension:
+          type: integer
+          const: 384
+        embedding_prefix:
+          type: string
+          const: 'passage: '
+        processed_at:
+          type: [string, 'null']
+          format: date-time
+    ProcessingMetadata:
+      type: object
+      required: [attempt_count]
+      additionalProperties: false
+      properties:
+        attempt_count:
+          type: integer
+          minimum: 0
+          maximum: 100
+        run_after:
+          type: [string, 'null']
+          format: date-time
+        processing_started_at:
+          type: [string, 'null']
+          format: date-time
+        ready_at:
+          type: [string, 'null']
+          format: date-time
+        failure:
+          type: [object, 'null']
+          allOf:
+            - $ref: '#/components/schemas/FailureDetail'
+        provenance:
+          type: [object, 'null']
+          allOf:
+            - $ref: '#/components/schemas/ProcessingProvenance'
+    DocumentProcessingResponse:
+      type: object
+      required: [document_id, job_id, status, attempt_count, run_after]
+      additionalProperties: false
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        attempt_count:
+          type: integer
+          minimum: 0
+          maximum: 100
+        run_after:
+          type: string
+          format: date-time
+    RetryDocumentResponse:
+      $ref: '#/components/schemas/DocumentProcessingResponse'
+    ReindexDocumentResponse:
+      $ref: '#/components/schemas/DocumentProcessingResponse'
+    EmbeddingProvenance:
+      type: object
+      required:
+        [model, revision, dimension, prefix, token_count, input_hash]
+      additionalProperties: false
+      properties:
+        model:
+          type: string
+          const: intfloat/multilingual-e5-small
+        revision:
+          type: string
+          minLength: 1
+          maxLength: 128
+        dimension:
+          type: integer
+          const: 384
+        prefix:
+          type: string
+          const: 'passage: '
+        token_count:
+          type: integer
+          minimum: 0
+          maximum: 8192
+        input_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+    Chunk:
+      type: object
+      required:
+        [id, document_id, chunk_index, content, allowed_roles,
+          page_start, page_end, heading_path, source_start, source_end,
+          content_token_count, embedding_token_count, content_hash,
+          parser_version, chunker_version, block_types, embedding]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+          format: uuid
+        chunk_index:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        content:
+          type: string
+          minLength: 1
+          maxLength: 65536
+        allowed_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+        page_start:
+          type: [integer, 'null']
+          minimum: 1
+        page_end:
+          type: [integer, 'null']
+          minimum: 1
+        heading_path:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            maxLength: 256
+        source_start:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        source_end:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        block_types:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: string
+            enum: [heading, paragraph, list, table, code, text]
+        content_token_count:
+          type: integer
+          minimum: 1
+          maximum: 8192
+        embedding_token_count:
+          type: integer
+          minimum: 0
+          maximum: 8192
+        parser_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        chunker_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        content_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        embedding:
+          $ref: '#/components/schemas/EmbeddingProvenance'
+    ChunkList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Chunk'
+        next_cursor:
+          type: [string, 'null']
+    SearchRequest:
+      type: object
+      required: [query]
+      additionalProperties: false
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        collection_ids:
+          type: array
+          uniqueItems: true
+          maxItems: 20
+          default: []
+          items:
+            type: string
+            format: uuid
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 8
+        rerank:
+          type: boolean
+          default: false
+    SearchResult:
+      type: object
+      required:
+        [chunk_id, document_id, collection_id, document_title, chunk_index,
+         page_start, page_end, content, allowed_roles, citation, final_score,
+         vector_score, keyword_score, rrf_score, rerank_score]
+      additionalProperties: false
+      properties:
+        chunk_id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+          format: uuid
+        collection_id:
+          type: string
+          format: uuid
+        document_title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        chunk_index:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        page_start:
+          type: [integer, 'null']
+          minimum: 1
+        page_end:
+          type: [integer, 'null']
+          minimum: 1
+        content:
+          type: string
+          minLength: 1
+          maxLength: 65536
+        allowed_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+        citation:
+          type: string
+          pattern: '^document:[0-9a-fA-F-]{36}#chunk:[0-9]+$'
+        final_score:
+          type: number
+          minimum: 0
+          maximum: 1
+        vector_score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+        keyword_score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+        rrf_score:
+          type: number
+          minimum: 0
+        rerank_score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+    SearchResponse:
+      type: object
+      required: [results, rerank_applied]
+      additionalProperties: false
+      properties:
+        results:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/SearchResult'
+        rerank_applied:
+          type: boolean
+    UploadDocumentRequest:
+      type: object
+      required: [file, collection_id]
+      additionalProperties: false
+      properties:
+        file:
+          type: string
+          format: binary
+          description: PDF, DOCX, Markdown, HTML, or plain text file up to 25 MiB.
+        collection_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        acl_roles:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 64
+        metadata:
+          type: string
+          maxLength: 8192
+          description: JSON object serialized as a multipart field.
+    DocumentUploadResponse:
+      allOf:
+        - $ref: '#/components/schemas/Document'
+        - type: object
+          required: [deduplicated]
+          properties:
+            deduplicated:
+              type: boolean
     AuditEvent:
       type: object
       required: [id, created_at, actor_type, actor_id, action, result, request_id]
@@ -888,3 +2417,118 @@ components:
             $ref: '#/components/schemas/AuditEvent'
         next_cursor:
           type: [string, 'null']
+    ApiKeyScope:
+      type: string
+      enum: [read, ingest]
+    ApiKey:
+      type: object
+      required: [id, name, prefix, scopes, acl_roles, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        prefix:
+          type: string
+          minLength: 8
+          maxLength: 12
+          pattern: '^[A-Za-z0-9]+$'
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 2
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ApiKeyScope'
+        acl_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+        last_used_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CreateApiKeyRequest:
+      type: object
+      required: [name, scopes, acl_roles]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 2
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ApiKeyScope'
+        acl_roles:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+    CreatedApiKey:
+      allOf:
+        - $ref: '#/components/schemas/ApiKey'
+        - type: object
+          required: [secret]
+          additionalProperties: false
+          properties:
+            secret:
+              type: string
+              minLength: 52
+              maxLength: 64
+              pattern: '^tlpt_[A-Za-z0-9]{8,12}_[A-Za-z0-9_-]+$'
+    ApiKeyList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ApiKey'
+        next_cursor:
+          type: [string, 'null']
+    McpInfo:
+      type: object
+      required: [endpoint, stdio_command, url_env, api_key_env]
+      additionalProperties: false
+      properties:
+        endpoint:
+          type: string
+          format: uri-reference
+        stdio_command:
+          type: string
+          maxLength: 256
+        url_env:
+          type: string
+          const: TALIPOT_URL
+        api_key_env:
+          type: string
+          const: TALIPOT_API_KEY

@@ -1,4 +1,4 @@
-# Frontend Constitution: RAG Brain Admin & Playground
+# Frontend Constitution: Talipot RAG Admin & Playground
 
 Status legend: `[ACTIVE]` is wired and enforced now. `[PENDING]` is a target rule
 that is not wired yet; the first task that needs it must include the setup.
@@ -86,6 +86,14 @@ To avoid generic black-and-white template aesthetics, strictly follow these desi
 - **Verification:** Before finishing any frontend task, run
   `npm run lint && npm run typecheck && npm run test && npm run build` to ensure zero
   ESLint, TypeScript, test, or Vite bundling errors. `[ACTIVE]`
+
+### Readability Rules
+- Apply the repository-wide readability rules in the root `AGENTS.md`.
+- Use named prop types and named event handlers for non-trivial components.
+- Format multi-prop JSX and conditional rendering across multiple lines; do not use nested ternaries.
+- Prefer extracting subcomponents when a component exceeds 120 lines or mixes data loading, mutation orchestration, and large presentation blocks.
+- Treat ESLint complexity and function-length warnings as refactoring debt, not as a reason to add arbitrary wrappers.
+- Prettier applies to application `src` files; generated API files and shadcn UI primitives are excluded from manual formatting.
 
 ## 4. Security & Code Review Rules
 - **Session Secrets:** Never store session, CSRF, or API-key secrets in `localStorage`, `sessionStorage`, URL query parameters/fragments, logs, analytics, or client bundles. Invitation tokens may use the documented one-time path flow only and require no-store/referrer protections.

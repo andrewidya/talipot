@@ -1,17 +1,19 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
-from app.api.deps import get_db
-from app.core.errors import AppError
-from app.core.rbac import Principal
-from app.core.security import hash_password
-from app.main import app
-from app.models.acl_label import AclLabel
-from app.models.membership import Membership
-from app.models.session import SessionRecord
-from app.models.tenant import Tenant
-from app.models.user import User
-from app.services.members import remove_member, update_member
+from talipot.api.deps import get_db
+from talipot.core.errors import AppError
+from talipot.core.rbac import Principal
+from talipot.core.security import hash_password
+from talipot.main import app
+from talipot.models.acl_label import AclLabel
+from talipot.models.audit_event import AuditEvent
+from talipot.models.membership import Membership
+from talipot.models.session import SessionRecord
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
+from talipot.services.members import remove_member, update_member
 
 
 def _seed_members(db_session):
@@ -177,5 +179,115 @@ def test_member_and_acl_endpoints_enforce_roles(db_session) -> None:
                 json={"email": viewer.email, "password": "viewer password"},
             )
             assert client.get("/v1/members").status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_member_list_cursor_paginates_within_tenant(db_session) -> None:
+    _tenant, owner, _editor, _viewer = _seed_members(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as client:
+            assert (
+                client.post(
+                    "/v1/auth/login",
+                    json={"email": owner.email, "password": "owner password"},
+                ).status_code
+                == 200
+            )
+            first = client.get("/v1/members?limit=2")
+            assert first.status_code == 200
+            assert len(first.json()["items"]) == 2
+            assert first.json()["next_cursor"]
+
+            second = client.get(
+                f"/v1/members?limit=2&cursor={first.json()['next_cursor']}"
+            )
+            assert second.status_code == 200
+            assert len(second.json()["items"]) == 1
+            first_ids = {item["user"]["id"] for item in first.json()["items"]}
+            second_ids = {item["user"]["id"] for item in second.json()["items"]}
+            assert first_ids.isdisjoint(second_ids)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_member_audit_distinguishes_role_and_acl_changes(db_session) -> None:
+    _tenant, owner, editor, viewer = _seed_members(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as client:
+            assert (
+                client.post(
+                    "/v1/auth/login",
+                    json={"email": owner.email, "password": "owner password"},
+                ).status_code
+                == 200
+            )
+            csrf = client.get("/v1/auth/csrf").json()["csrf_token"]
+
+            role_response = client.patch(
+                f"/v1/members/{editor.id}",
+                headers={"X-CSRF-Token": csrf},
+                json={"role": "viewer"},
+            )
+            acl_response = client.patch(
+                f"/v1/members/{viewer.id}",
+                headers={"X-CSRF-Token": csrf},
+                json={"acl_roles": ["finance"]},
+            )
+
+        assert role_response.status_code == 200
+        assert acl_response.status_code == 200
+        actions = [
+            event.action
+            for event in db_session.query(AuditEvent)
+            .order_by(AuditEvent.created_at, AuditEvent.id)
+            .all()
+        ]
+        assert "member.role_changed" in actions
+        assert "member.acl_changed" in actions
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_member_change_rolls_back_when_audit_write_fails(
+    db_session, monkeypatch
+) -> None:
+    _tenant, owner, editor, _viewer = _seed_members(db_session)
+    app.dependency_overrides[get_db] = lambda: db_session
+    monkeypatch.setattr(
+        "talipot.api.v1.members.record_event",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            RuntimeError("audit unavailable")
+        ),
+    )
+    try:
+        with TestClient(
+            app,
+            headers={"Origin": "http://localhost:5173"},
+            raise_server_exceptions=False,
+        ) as client:
+            assert (
+                client.post(
+                    "/v1/auth/login",
+                    json={"email": owner.email, "password": "owner password"},
+                ).status_code
+                == 200
+            )
+            csrf = client.get("/v1/auth/csrf").json()["csrf_token"]
+            response = client.patch(
+                f"/v1/members/{editor.id}",
+                headers={"X-CSRF-Token": csrf},
+                json={"role": "viewer"},
+            )
+
+        assert response.status_code == 500
+        assert response.json()["error"]["code"] == "internal_error"
+        db_session.rollback()
+        membership = db_session.scalar(
+            select(Membership).where(Membership.user_id == editor.id)
+        )
+        assert membership.role == "editor"
     finally:
         app.dependency_overrides.clear()

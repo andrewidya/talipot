@@ -1,9 +1,9 @@
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import AppError
-from app.models.audit_event import AuditEvent
-from app.services.bootstrap import bootstrap_workspace
+from talipot.core.errors import AppError
+from talipot.models.audit_event import AuditEvent
+from talipot.services.bootstrap import bootstrap_workspace, parse_args
 
 
 def test_bootstrap_creates_owner_labels_and_audit(db_session) -> None:
@@ -36,3 +36,22 @@ def test_bootstrap_creates_owner_labels_and_audit(db_session) -> None:
             password="a long secure password",
         )
     assert error.value.status_code == 409
+
+
+def test_bootstrap_reads_password_without_command_line_argument(monkeypatch) -> None:
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: "secure bootstrap password")
+
+    args = parse_args(
+        [
+            "--name",
+            "Acme",
+            "--slug",
+            "acme",
+            "--email",
+            "owner@example.com",
+            "--display-name",
+            "Owner",
+        ]
+    )
+
+    assert args.password == "secure bootstrap password"

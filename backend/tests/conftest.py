@@ -1,17 +1,19 @@
 import os
 from collections.abc import Generator
 from pathlib import Path
+from time import monotonic, sleep
 
 import pytest
 from alembic.config import Config
-from sqlalchemy import create_engine, text
+from release_fixtures import seed_release_fixtures
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
 
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
-    "postgresql+psycopg://rag_brain:rag_brain_dev@localhost:5433/rag_brain_test",
+    "postgresql+psycopg://talipot:talipot_dev@localhost:5433/talipot_test",
 )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
@@ -64,3 +66,23 @@ def db_session(test_engine) -> Generator[Session]:
     finally:
         session.rollback()
         session.close()
+
+
+@pytest.fixture()
+def wait_for_database_lock(db_session):
+    def wait(*, waiter_pid: int, blocker_pid: int) -> None:
+        deadline = monotonic() + 5
+        while blocker_pid not in db_session.scalar(
+            select(func.pg_blocking_pids(waiter_pid))
+        ):
+            assert monotonic() < deadline, (
+                "Expected transaction did not wait for the lock"
+            )
+            sleep(0.01)
+
+    return wait
+
+
+@pytest.fixture()
+def release_fixtures(db_session):
+    return seed_release_fixtures(db_session)

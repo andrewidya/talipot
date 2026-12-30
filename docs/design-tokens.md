@@ -1,12 +1,12 @@
-# Design Tokens — RAG Brain
+# Design Tokens — Talipot RAG
 
 Status: Draft
-Last updated: 2026-12-16
+Last updated: 2026-12-29
 Related: `docs/design-system.md`, `docs/product.md`, `docs/security.md`
 
 ## 1. Scope
 
-This document is the normative token specification for the RAG Brain admin
+This document is the normative token specification for the Talipot RAG admin
 console. It defines primitive values, semantic roles, domain roles, layout
 dimensions, Tailwind v4 mappings, and contrast expectations. It is a
 customization layer over shadcn; component primitives come from the shadcn
@@ -186,6 +186,10 @@ In the tables below, shorthand such as `teal-600` or `neutral-950` means
 
 Do not use `--destructive` as a large surface. It is for text, icons, borders,
 and small destructive controls.
+
+Hard-delete controls use `--destructive`, `--destructive-hover`, and
+`--destructive-active`; the confirmation dialog remains a normal card surface.
+The action must include a text label and accessible name, not color alone.
 
 ## 6. Domain Tokens
 

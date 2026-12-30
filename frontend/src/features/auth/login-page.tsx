@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { clearCsrfToken } from "@/lib/api-client"
+import { clearSessionState } from "@/lib/api-client"
 import { queryClient } from "@/lib/query-client"
 
 const loginSchema = z.object({
@@ -19,16 +19,18 @@ const loginSchema = z.object({
 
 type LoginValues = z.infer<typeof loginSchema>
 
-function getErrorCode(error: unknown): string | undefined {
-  if (!error || typeof error !== "object" || !("response" in error)) return undefined
-  const response = error.response
-  if (!response || typeof response !== "object" || !("data" in response)) return undefined
-  const data = response.data
-  if (!data || typeof data !== "object" || !("error" in data)) return undefined
-  const apiError = data.error
-  return apiError && typeof apiError === "object" && "code" in apiError
-    ? String(apiError.code)
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object"
+    ? (value as Record<string, unknown>)
     : undefined
+}
+
+function getErrorCode(error: unknown): string | undefined {
+  const errorRecord = asRecord(error)
+  const response = asRecord(errorRecord?.response)
+  const data = asRecord(response?.data)
+  const apiError = asRecord(data?.error)
+  return apiError && "code" in apiError ? String(apiError.code) : undefined
 }
 
 export function LoginPage() {
@@ -37,7 +39,7 @@ export function LoginPage() {
   const login = useLogin({
     mutation: {
       onSuccess: async () => {
-        clearCsrfToken()
+        clearSessionState()
         queryClient.removeQueries({ queryKey: ["/v1/auth/csrf"] })
         await queryClient.invalidateQueries({ queryKey: ["/v1/auth/session"] })
         const from = typeof location.state?.from === "string" ? location.state.from : "/"
@@ -55,7 +57,7 @@ export function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <Card className="w-full max-w-md border-border/70 shadow-sm">
         <CardHeader className="space-y-2">
-          <p className="text-sm font-semibold tracking-tight text-primary">RAG Brain</p>
+          <p className="text-sm font-semibold tracking-tight text-primary">Talipot RAG</p>
           <CardTitle className="text-2xl tracking-tight">Sign in</CardTitle>
           <CardDescription>Use your workspace account to manage retrieval.</CardDescription>
         </CardHeader>

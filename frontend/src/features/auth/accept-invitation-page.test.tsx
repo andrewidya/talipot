@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -27,7 +27,9 @@ function renderPage() {
 describe("AcceptInvitationPage", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    acceptMock.mockReturnValue({ isPending: false, isError: false } as ReturnType<typeof useAcceptInvitation>)
+    acceptMock.mockReturnValue({ isPending: false, isError: false } as ReturnType<
+      typeof useAcceptInvitation
+    >)
   })
 
   it("renders the invitation form for a valid token", () => {
@@ -51,14 +53,49 @@ describe("AcceptInvitationPage", () => {
   })
 
   it("renders a generic error for an invalid invitation", () => {
-    previewMock.mockReturnValue({ isPending: false, isError: true } as ReturnType<typeof usePreviewInvitation>)
+    previewMock.mockReturnValue({ isPending: false, isError: true } as ReturnType<
+      typeof usePreviewInvitation
+    >)
     renderPage()
     expect(screen.getByText("Invitation unavailable")).toBeInTheDocument()
   })
 
   it("renders loading while preview is pending", () => {
-    previewMock.mockReturnValue({ isPending: true, isError: false } as ReturnType<typeof usePreviewInvitation>)
+    previewMock.mockReturnValue({ isPending: true, isError: false } as ReturnType<
+      typeof usePreviewInvitation
+    >)
     renderPage()
     expect(screen.getByText("Loading invitation…")).toBeInTheDocument()
+  })
+
+  it("replaces the invitation URL after acceptance", async () => {
+    previewMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: {
+        data: {
+          workspace: { name: "Acme" },
+          email: "new@example.com",
+          role: "editor",
+          acl_roles: ["public"],
+          expires_at: "2026-12-20T00:00:00Z",
+        },
+        status: 200,
+      },
+    } as ReturnType<typeof usePreviewInvitation>)
+    const replaceState = vi.spyOn(window.history, "replaceState")
+    let onSuccess: (() => Promise<void>) | undefined
+    acceptMock.mockImplementation(((options: {
+      mutation?: { onSuccess?: () => Promise<void> }
+    }) => {
+      onSuccess = options.mutation?.onSuccess
+      return { isPending: false, isError: false }
+    }) as typeof useAcceptInvitation)
+
+    renderPage()
+    await act(async () => onSuccess?.())
+
+    expect(replaceState).toHaveBeenCalledWith({}, "", "/")
+    replaceState.mockRestore()
   })
 })

@@ -1,7 +1,7 @@
 # RBAC Matrix
 
-Status: Draft
-Last updated: 2026-12-16
+Status: Active
+Last updated: 2026-12-29
 Applies to: Admin UI, HTTP API, MCP tools, background workers.
 
 ## 1. Purpose
@@ -98,13 +98,15 @@ Examples:
 
 ## 6. Human Role Matrix
 
-Legend: ✅ allowed, ❌ denied, ⚠️ conditional.
+Legend: ✅ allowed, ❌ denied, ⚠️ conditional. Operational summary scope is shown
+as `full` or `ACL-visible`; backend authorization remains authoritative.
 
 ### 6.1 Workspace and Members
 
 | Capability | Owner | Admin | Editor | Viewer |
 |---|---|---|---|---|
 | View workspace | ✅ | ✅ | ✅ | ✅ |
+| Read workspace settings | ✅ | ✅ | ✅ | ✅ |
 | Update workspace settings | ✅ | ✅ | ❌ | ❌ |
 | Delete or transfer workspace | ✅ | ❌ | ❌ | ❌ |
 | List members | ✅ | ✅ | ❌ | ❌ |
@@ -112,7 +114,7 @@ Legend: ✅ allowed, ❌ denied, ⚠️ conditional.
 | Change member role or ACL | ✅ | ⚠️ | ❌ | ❌ |
 | Remove member | ✅ | ⚠️ | ❌ | ❌ |
 | View audit log | ✅ | ✅ | ❌ | ❌ |
-| View usage metrics | ✅ | ✅ | ❌ | ❌ |
+| View operational summary | ✅ full | ✅ full | ✅ ACL-visible | ✅ ACL-visible |
 
 `⚠️` Admin may act only on non-owner members and may not grant `owner`.
 
@@ -158,7 +160,9 @@ a human session.
 | Scope | Allows | Denies |
 |---|---|---|
 | `read` | `search_knowledge`, list/read documents, `get_document`, list/read collections, read chunks | Ingestion, deletion, member/key/settings management |
-| `ingest` | Everything in `read`, plus `ingest_text`, create/update/reindex documents | Deletion, member/key/settings management |
+| `ingest` | Everything in `read`, plus `ingest_text`, create and reindex documents | Deletion, PATCH, ACL mutation, member/key/settings management |
+
+API keys cannot delete documents, even when they have the `ingest` scope.
 
 Key record fields:
 
@@ -221,6 +225,8 @@ Events:
 - ACL changed.
 - Authorization denied.
 - Settings changed.
+- REST search success and failure outcomes with bounded metadata.
+- Worker heartbeat and operational summary data contain no document content.
 - MCP tool invocation (at least tool name, key id, result count, latency).
 
 Fields:
@@ -252,13 +258,16 @@ Never log secrets, raw API keys, invite tokens, or full document content.
 | Revoked key rejected | Auth test expects `401` |
 | Reused invite rejected | Auth test expects `410` |
 | Missing CSRF token rejected | Session test expects `403` |
+| Viewer/API key cannot delete | API test expects `403` |
+| Editor deletes only ACL-contained document | API test covers `204` and `403` |
+| Deletion is fenced against late ingestion completion | Worker test preserves deleted state |
+| Cleanup intent is atomic with deletion | Failure-path test rolls back both records |
 | MCP tool scope enforced | MCP test expects tool error |
 | Audit event emitted | Assert audit row after action |
 
 ## 12. Open Questions
 
 - Should owners/admins ever get audited break-glass chunk access?
-- Default API key expiry: never or 90 days?
 - Maximum ACL labels per principal.
 - Semantics for renaming or deleting an ACL label.
 - Whether `viewer` may export search results.

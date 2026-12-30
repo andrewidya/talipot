@@ -5,10 +5,6 @@ import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig({
-  devtools: {
-    // Remove this `apply` property to enable devtools for build as well
-    apply: 'serve',
-  },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -32,5 +28,23 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './vitest.setup.ts',
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    exclude: ['**/node_modules/**', '**/.git/**', 'e2e/**'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json', 'html'],
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/api/generated/**',
+        'src/components/ui/**',
+      ],
+      thresholds: {
+        'src/components/**/*.tsx': {
+          lines: 75,
+          statements: 75,
+        },
+      },
+    },
   },
 })

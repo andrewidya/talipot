@@ -214,3 +214,133 @@ missing resource.
 
 - **WHEN** a request supplies a tenant identifier different from the session's tenant
 - **THEN** the system ignores the supplied value and operates only on the session tenant
+
+### Requirement: Workspace administration collection limits are contract-consistent
+
+Member and invitation collection endpoints MUST enforce the limits and pagination
+semantics declared by the API contract, return a truthful continuation cursor, and
+remain scoped to the authenticated tenant.
+
+#### Scenario: Collection exceeds the declared limit
+
+- **WHEN** an authorized manager requests a member or invitation collection with an invalid or oversized limit
+- **THEN** the system rejects or clamps the request according to the contract and never returns more than the bounded page size
+
+#### Scenario: More records remain
+
+- **WHEN** a tenant-scoped collection has records beyond the returned page
+- **THEN** the response includes a cursor that retrieves only the next page from the same tenant
+
+### Requirement: Role controls reflect effective authority without replacing backend authorization
+
+The console MUST expose only role and member actions that the current principal may perform, while the backend MUST continue to enforce the same authority and return no protected data on denial.
+
+#### Scenario: Admin manages a member
+
+- **WHEN** an admin opens member access controls
+- **THEN** the console does not offer owner or admin grants and the backend rejects equivalent forged requests
+
+#### Scenario: Last owner edits ACL labels
+
+- **WHEN** the only owner changes a member's ACL labels without changing the owner role
+- **THEN** the system permits the ACL-only update while continuing to reject demotion or removal that would leave no owner
+
+### Requirement: Workspace administration inputs are resource-bounded
+
+Workspace administration endpoints MUST bound collection sizes, label counts, label lengths, and invitation fields before database or expensive work.
+
+#### Scenario: Oversized administration request
+
+- **WHEN** a member or invitation mutation contains fields beyond the documented limits
+- **THEN** the system returns a validation error and applies no state change
+
+#### Scenario: Unauthorized manager request
+
+- **WHEN** an editor or viewer submits a forged member or invitation mutation
+- **THEN** the system returns `403` without returning protected workspace data or performing the mutation
+
+### Requirement: Workspace settings are safely readable
+
+Every authenticated member SHALL read workspace metadata and deployment settings
+that are explicitly marked safe for console display.
+
+#### Scenario: Viewer reads settings
+
+- **WHEN** a viewer requests workspace settings
+- **THEN** the response contains workspace metadata and safe read-only deployment
+  configuration without credentials or protected operational data
+
+#### Scenario: Anonymous requests settings
+
+- **WHEN** an unauthenticated client requests workspace settings
+- **THEN** the system returns `401` and no settings data
+
+### Requirement: Workspace metadata mutation is administrator-only
+
+Only `owner` and `admin` SHALL update editable workspace metadata. Editors,
+viewers, and API-key principals MUST be denied.
+
+#### Scenario: Admin updates workspace metadata
+
+- **WHEN** an admin submits a valid workspace metadata update with a valid CSRF
+  token
+- **THEN** the system persists the update atomically and returns the committed
+  workspace settings
+
+#### Scenario: Editor attempts a settings update
+
+- **WHEN** an editor submits a workspace metadata update
+- **THEN** the system returns `403` and leaves workspace settings unchanged
+
+#### Scenario: API key attempts a settings update
+
+- **WHEN** an API key submits a workspace metadata update
+- **THEN** the system returns `403` and performs no mutation
+
+### Requirement: Workspace settings mutations are bounded and protected
+
+Workspace settings updates SHALL reject unknown fields, enforce documented field
+limits, require CSRF for cookie-authenticated mutations, and audit successful and
+denied changes without storing secrets.
+
+#### Scenario: Invalid workspace metadata is submitted
+
+- **WHEN** a settings update contains an unknown or oversized field
+- **THEN** the system returns a validation error and applies no state change
+
+#### Scenario: Mutation lacks CSRF
+
+- **WHEN** a browser session submits a settings mutation without a valid CSRF token
+- **THEN** the system returns `403` and applies no state change
+
+#### Scenario: Settings update succeeds
+
+- **WHEN** an authorized owner or admin updates workspace metadata
+- **THEN** the system records a tenant-scoped settings audit event after the
+  committed values are validated
+
+### Requirement: Deployment configuration remains read-only
+
+The console settings surface MUST NOT provide a mutation path for environment-
+configured embedding, storage, parser, worker, or rate-limit settings. Read-only
+deployment settings are limited to the approved model identifiers and revisions,
+embedding dimension, worker concurrency, upload/parser limits, ingestion retry
+limits, and retrieval rate-limit values.
+
+#### Scenario: Client attempts to change deployment configuration
+
+- **WHEN** a client includes a deployment configuration field in a workspace
+  settings mutation
+- **THEN** the system rejects the field and does not change deployment behavior
+
+#### Scenario: Safe deployment configuration is displayed
+
+- **WHEN** an authenticated member reads settings
+- **THEN** only bounded non-secret configuration values are returned as read-only
+  information
+
+#### Scenario: Sensitive deployment value is requested
+
+- **WHEN** a client requests a storage path, database URL, model path, credential,
+  authorization value, or other non-allowlisted deployment field
+- **THEN** the response omits the field and does not reveal its value

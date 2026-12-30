@@ -1,75 +1,108 @@
-# React + TypeScript + Vite
+# Talipot RAG Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React admin console and retrieval playground for Talipot RAG. The frontend uses the
+REST contract for generated types and hooks and keeps authorization enforcement in
+the backend.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React 19 and TypeScript in strict mode
+- Vite 8
+- Tailwind CSS 4
+- shadcn/ui `base-nova` with `@base-ui/react`
+- TanStack Query and Orval-generated API hooks
+- React Hook Form and Zod
+- Vitest and Testing Library
 
-## React Compiler
+## Features
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Login, invitations, workspace members, roles, and ACL labels
+- Collections and documents with upload, processing, retry, reindex, chunk inspection,
+  and CSRF-protected hard-delete with destructive confirmation
+- Retrieval Playground with collection filters, top-k, reranking, scores, and citations
+- API Keys with owner/admin management, one-time secret reveal, scopes, ACL roles,
+  expiry, revocation, and safe error states
+- MCP Connections with Streamable HTTP and stdio configuration guidance using
+  `${TALIPOT_API_KEY}` placeholders only
 
-## Expanding the ESLint configuration
+Document deletion is server-authorized. Owners and admins see the delete action for
+tenant documents; editors see it only when every document ACL label is held by the
+current session. Viewers and API keys never receive a delete action. Successful
+deletion invalidates the documents list and detail cache; `401`, `403`, `404`, and
+generic server failures use safe, actionable messages.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Development
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+From the repository root:
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+make setup-frontend
+make dev-frontend
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+The console serves on `http://localhost:5173`. Configure the backend origin with
+the project environment configuration before using authenticated features.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Production Image
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Build the static frontend image from the repository root:
 
+```bash
+docker build -f frontend/Dockerfile -t talipot/frontend:release frontend
+docker run --rm -p 8080:8080 talipot/frontend:release
 ```
+
+The multi-stage image builds the application with Node and serves only the
+resulting static assets through Nginx. It runs as UID `10001` on port `8080` and
+provides `/healthz`. The release workflow builds and scans the image but does not
+push or deploy it.
+
+## Contract-First API
+
+Do not add manual `fetch` or `axios` calls or duplicate API interfaces. Import
+generated hooks and types from `src/api/generated/`. When the OpenAPI contract
+changes, run from the repository root:
+
+```bash
+make generate
+```
+
+The generated client is written to `src/api/generated/index.ts` and must not be
+hand-edited.
+
+## Commands
+
+```bash
+npm run dev
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+npm run format:check
+```
+
+Before completing frontend work, run `npm run lint && npm run typecheck && npm run
+test && npm run build`. Every data view must cover loading, empty, error,
+permission-denied, expired-session, and mutation-pending states where applicable.
+
+Release E2E verification uses Playwright with synthetic API responses:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+npm run test:e2e:artifacts
+npm run test:coverage
+```
+
+See [`../docs/release/phase-7-verification.md`](../docs/release/phase-7-verification.md)
+for the complete release checklist.
+
+## Security Rules
+
+- Never store session, CSRF, invitation, or API-key secrets in browser storage, URLs,
+  logs, analytics, or client bundles.
+- API-key secrets are displayed once and are never embedded in MCP snippets.
+- Render document and user-controlled content as text.
+- Treat role checks as UX only; backend authorization remains mandatory.
+- Handle `401` by clearing session-dependent state and redirecting to sign-in.
+- Destructive document actions require explicit confirmation and are never optimistic.

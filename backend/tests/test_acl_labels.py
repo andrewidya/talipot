@@ -1,12 +1,12 @@
 import pytest
 
-from app.core.errors import AppError
-from app.core.rbac import Principal
-from app.core.security import hash_password
-from app.models.membership import Membership
-from app.models.tenant import Tenant
-from app.models.user import User
-from app.services.acl_labels import create_label, list_labels
+from talipot.core.errors import AppError
+from talipot.core.rbac import Principal
+from talipot.core.security import hash_password
+from talipot.models.membership import Membership
+from talipot.models.tenant import Tenant
+from talipot.models.user import User
+from talipot.services.acl_labels import create_label, list_labels
 
 
 def test_acl_labels_are_normalized_and_role_protected(db_session) -> None:

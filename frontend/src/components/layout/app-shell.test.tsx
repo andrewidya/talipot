@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -14,6 +14,7 @@ vi.mock("@/api/generated", () => ({
 
 const getSessionMock = vi.mocked(useGetSession)
 const logoutMock = vi.mocked(useLogout)
+const logoutMutateMock = vi.fn()
 
 describe("AppShell", () => {
   beforeEach(() => {
@@ -22,13 +23,15 @@ describe("AppShell", () => {
       data: {
         data: {
           workspace: { name: "Acme" },
-          user: { display_name: "Ana" },
+          user: { display_name: "Ana", email: "ana@example.com" },
         },
       },
     } as ReturnType<typeof useGetSession>)
-    logoutMock.mockReturnValue(
-      { mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof useLogout>,
-    )
+    logoutMutateMock.mockReset()
+    logoutMock.mockReturnValue({
+      mutate: logoutMutateMock,
+      isPending: false,
+    } as unknown as ReturnType<typeof useLogout>)
   })
 
   it("renders navigation and persists collapsed state", async () => {
@@ -39,10 +42,31 @@ describe("AppShell", () => {
       </MemoryRouter>,
     )
 
+    expect(screen.getByText("Talipot RAG")).toBeInTheDocument()
     expect(screen.getByText("Dashboard")).toBeInTheDocument()
     expect(screen.getByText("Members")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Collapse sidebar" }))
     expect(localStorage.getItem("rag-sidebar-collapsed")).toBe("true")
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument()
+  })
+
+  it("opens the account menu and starts logout", async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppShell>content</AppShell>
+      </MemoryRouter>,
+    )
+
+    const accountButton = screen.getByRole("button", { name: "Account menu" })
+    await user.click(accountButton)
+
+    await waitFor(() => expect(accountButton).toHaveAttribute("aria-expanded", "true"))
+    expect(screen.getByText("ana@example.com")).toBeInTheDocument()
+    await user.click(screen.getByRole("menuitem", { name: /sign out/i }))
+
+    expect(logoutMutateMock).toHaveBeenCalledWith(undefined, {
+      onSuccess: expect.any(Function),
+    })
   })
 })

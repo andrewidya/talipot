@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from app.api.deps import get_db
-from app.main import app
+from talipot.api.deps import get_db
+from talipot.main import app
 
 
 def test_health_and_readiness(db_session) -> None:
