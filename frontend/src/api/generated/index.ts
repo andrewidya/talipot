@@ -424,19 +424,70 @@ export interface CreateInvitationRequest {
   acl_roles: string[];
 }
 
+export type AcceptInvitationRequestFlow = typeof AcceptInvitationRequestFlow[keyof typeof AcceptInvitationRequestFlow];
+
+
+export const AcceptInvitationRequestFlow = {
+  create_account: 'create_account',
+  existing_account: 'existing_account',
+} as const;
+
+/**
+ * For create_account, password must be 12–256 characters and display_name is required. For existing_account, password is the current password and display_name must be null or omitted.
+ */
 export interface AcceptInvitationRequest {
+  flow: AcceptInvitationRequestFlow;
   /** @maxLength 320 */
   email: string;
   /**
-     * @minLength 1
      * @maxLength 120
+     * @nullable
      */
-  display_name: string;
+  display_name?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  password: string;
+}
+
+export interface PasswordChangeRequest {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  current_password: string;
   /**
      * @minLength 12
      * @maxLength 256
      */
-  password: string;
+  new_password: string;
+}
+
+export interface PasswordResetIssuanceRequest {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  current_password: string;
+}
+
+export interface PasswordResetConfirmationRequest {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  token: string;
+  /**
+     * @minLength 12
+     * @maxLength 256
+     */
+  new_password: string;
+}
+
+export interface PasswordResetIssuanceResponse {
+  reset_url: string;
+  expires_at: string;
 }
 
 export interface MemberList {
@@ -1034,6 +1085,11 @@ export type NotFoundResponse = ErrorEnvelope;
  * Invitation expired or already consumed.
  */
 export type GoneResponse = ErrorEnvelope;
+
+/**
+ * Reset link is unknown, expired, replaced, revoked, or already used.
+ */
+export type InvalidResetLinkResponse = ErrorEnvelope;
 
 /**
  * Request conflicts with current state.
@@ -1942,6 +1998,241 @@ export function useGetCsrfToken<TData = Awaited<ReturnType<typeof getCsrfToken>>
 
 
 
+export type changePasswordResponse204 = {
+  data: void
+  status: 204
+}
+
+export type changePasswordResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type changePasswordResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type changePasswordResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type changePasswordResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type changePasswordResponse429 = {
+  data: RateLimitedResponse
+  status: 429
+}
+
+export type changePasswordResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type changePasswordResponseSuccess = (changePasswordResponse204) & {
+  headers: Headers;
+};
+export type changePasswordResponseError = (changePasswordResponse401 | changePasswordResponse403 | changePasswordResponse413 | changePasswordResponse422 | changePasswordResponse429 | changePasswordResponse500) & {
+  headers: Headers;
+};
+
+export type changePasswordResponse = (changePasswordResponseSuccess | changePasswordResponseError)
+
+export const getChangePasswordUrl = () => {
+
+
+
+
+  return `/v1/auth/password`
+}
+
+/**
+ * Requires the active console session, session-bound CSRF proof, and current password. The replacement must differ from the current password.
+ * @summary Change the current account password
+ */
+export const changePassword = async (passwordChangeRequest: PasswordChangeRequest, options?: Parameters<typeof customInstance>[1]): Promise<changePasswordResponse> => {
+
+  return customInstance<changePasswordResponse>(getChangePasswordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passwordChangeRequest)
+  }
+);}
+
+
+
+
+
+export const getChangePasswordMutationKey = () => ['changePassword'] as const;
+
+export const getChangePasswordMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changePassword>>, TError,ChangePasswordMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof changePassword>>, TError,ChangePasswordMutationVariables, TContext> => {
+
+const mutationKey = getChangePasswordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof changePassword>>, ChangePasswordMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  changePassword(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ChangePasswordMutationResult = NonNullable<Awaited<ReturnType<typeof changePassword>>>
+    export type ChangePasswordMutationBody = BodyType<PasswordChangeRequest>
+    export type ChangePasswordMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>
+    export type ChangePasswordMutationVariables = {data: BodyType<PasswordChangeRequest>}
+
+    /**
+ * Requires the active console session, session-bound CSRF proof, and current password. The replacement must differ from the current password.
+ * @summary Change the current account password
+ */
+export const useChangePassword = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changePassword>>, TError,ChangePasswordMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof changePassword>>,
+        TError,
+        ChangePasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getChangePasswordMutationOptions(options), queryClient);
+    }
+
+export type confirmPasswordResetResponse204 = {
+  data: void
+  status: 204
+}
+
+export type confirmPasswordResetResponse400 = {
+  data: InvalidResetLinkResponse
+  status: 400
+}
+
+export type confirmPasswordResetResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type confirmPasswordResetResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type confirmPasswordResetResponse429 = {
+  data: RateLimitedResponse
+  status: 429
+}
+
+export type confirmPasswordResetResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type confirmPasswordResetResponseSuccess = (confirmPasswordResetResponse204) & {
+  headers: Headers;
+};
+export type confirmPasswordResetResponseError = (confirmPasswordResetResponse400 | confirmPasswordResetResponse413 | confirmPasswordResetResponse422 | confirmPasswordResetResponse429 | confirmPasswordResetResponse500) & {
+  headers: Headers;
+};
+
+export type confirmPasswordResetResponse = (confirmPasswordResetResponseSuccess | confirmPasswordResetResponseError)
+
+export const getConfirmPasswordResetUrl = () => {
+
+
+
+
+  return `/v1/password-reset/confirm`
+}
+
+/**
+ * Accepts the opaque reset token in the request body. The endpoint creates no session and returns a generic invalid-link response for unusable tokens.
+ * @summary Confirm a password reset link
+ */
+export const confirmPasswordReset = async (passwordResetConfirmationRequest: PasswordResetConfirmationRequest, options?: Parameters<typeof customInstance>[1]): Promise<confirmPasswordResetResponse> => {
+
+  return customInstance<confirmPasswordResetResponse>(getConfirmPasswordResetUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passwordResetConfirmationRequest)
+  }
+);}
+
+
+
+
+
+export const getConfirmPasswordResetMutationKey = () => ['confirmPasswordReset'] as const;
+
+export const getConfirmPasswordResetMutationOptions = <TError = ErrorType<InvalidResetLinkResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPasswordReset>>, TError,ConfirmPasswordResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmPasswordReset>>, TError,ConfirmPasswordResetMutationVariables, TContext> => {
+
+const mutationKey = getConfirmPasswordResetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmPasswordReset>>, ConfirmPasswordResetMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  confirmPasswordReset(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmPasswordResetMutationResult = NonNullable<Awaited<ReturnType<typeof confirmPasswordReset>>>
+    export type ConfirmPasswordResetMutationBody = BodyType<PasswordResetConfirmationRequest>
+    export type ConfirmPasswordResetMutationError = ErrorType<InvalidResetLinkResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>
+    export type ConfirmPasswordResetMutationVariables = {data: BodyType<PasswordResetConfirmationRequest>}
+
+    /**
+ * Accepts the opaque reset token in the request body. The endpoint creates no session and returns a generic invalid-link response for unusable tokens.
+ * @summary Confirm a password reset link
+ */
+export const useConfirmPasswordReset = <TError = ErrorType<InvalidResetLinkResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPasswordReset>>, TError,ConfirmPasswordResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmPasswordReset>>,
+        TError,
+        ConfirmPasswordResetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmPasswordResetMutationOptions(options), queryClient);
+    }
+
 export type previewInvitationResponse200 = {
   data: InvitationPreview
   status: 200
@@ -2194,6 +2485,132 @@ export const useRevokeInvitation = <TError = ErrorType<UnauthenticatedResponse |
         TContext
       > => {
       return useMutation(getRevokeInvitationMutationOptions(options), queryClient);
+    }
+
+export type issueInvitationPasswordResetResponse200 = {
+  data: PasswordResetIssuanceResponse
+  status: 200
+}
+
+export type issueInvitationPasswordResetResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type issueInvitationPasswordResetResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type issueInvitationPasswordResetResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type issueInvitationPasswordResetResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type issueInvitationPasswordResetResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type issueInvitationPasswordResetResponse429 = {
+  data: RateLimitedResponse
+  status: 429
+}
+
+export type issueInvitationPasswordResetResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type issueInvitationPasswordResetResponseSuccess = (issueInvitationPasswordResetResponse200) & {
+  headers: Headers;
+};
+export type issueInvitationPasswordResetResponseError = (issueInvitationPasswordResetResponse401 | issueInvitationPasswordResetResponse403 | issueInvitationPasswordResetResponse404 | issueInvitationPasswordResetResponse413 | issueInvitationPasswordResetResponse422 | issueInvitationPasswordResetResponse429 | issueInvitationPasswordResetResponse500) & {
+  headers: Headers;
+};
+
+export type issueInvitationPasswordResetResponse = (issueInvitationPasswordResetResponseSuccess | issueInvitationPasswordResetResponseError)
+
+export const getIssueInvitationPasswordResetUrl = (identifier: string,) => {
+
+
+
+
+  return `/v1/invitations/${identifier}`
+}
+
+/**
+ * For POST, identifier is the pending invitation UUID. Only an owner may issue a link for an existing former member with matching removal evidence.
+ * @summary Issue a reset link for an eligible returning member
+ */
+export const issueInvitationPasswordReset = async (identifier: string,
+    passwordResetIssuanceRequest: PasswordResetIssuanceRequest, options?: Parameters<typeof customInstance>[1]): Promise<issueInvitationPasswordResetResponse> => {
+
+  return customInstance<issueInvitationPasswordResetResponse>(getIssueInvitationPasswordResetUrl(identifier),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passwordResetIssuanceRequest)
+  }
+);}
+
+
+
+
+
+export const getIssueInvitationPasswordResetMutationKey = () => ['issueInvitationPasswordReset'] as const;
+
+export const getIssueInvitationPasswordResetMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof issueInvitationPasswordReset>>, TError,IssueInvitationPasswordResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof issueInvitationPasswordReset>>, TError,IssueInvitationPasswordResetMutationVariables, TContext> => {
+
+const mutationKey = getIssueInvitationPasswordResetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof issueInvitationPasswordReset>>, IssueInvitationPasswordResetMutationVariables> = (props) => {
+          const {identifier,data} = props ?? {};
+
+          return  issueInvitationPasswordReset(identifier,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IssueInvitationPasswordResetMutationResult = NonNullable<Awaited<ReturnType<typeof issueInvitationPasswordReset>>>
+    export type IssueInvitationPasswordResetMutationBody = BodyType<PasswordResetIssuanceRequest>
+    export type IssueInvitationPasswordResetMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>
+    export type IssueInvitationPasswordResetMutationVariables = {identifier: string;data: BodyType<PasswordResetIssuanceRequest>}
+
+    /**
+ * For POST, identifier is the pending invitation UUID. Only an owner may issue a link for an existing former member with matching removal evidence.
+ * @summary Issue a reset link for an eligible returning member
+ */
+export const useIssueInvitationPasswordReset = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof issueInvitationPasswordReset>>, TError,IssueInvitationPasswordResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof issueInvitationPasswordReset>>,
+        TError,
+        IssueInvitationPasswordResetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIssueInvitationPasswordResetMutationOptions(options), queryClient);
     }
 
 export type acceptInvitationResponse200 = {
@@ -3447,6 +3864,128 @@ export const useRemoveMember = <TError = ErrorType<UnauthenticatedResponse | For
         TContext
       > => {
       return useMutation(getRemoveMemberMutationOptions(options), queryClient);
+    }
+
+export type issueMemberPasswordResetResponse200 = {
+  data: PasswordResetIssuanceResponse
+  status: 200
+}
+
+export type issueMemberPasswordResetResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type issueMemberPasswordResetResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type issueMemberPasswordResetResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type issueMemberPasswordResetResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type issueMemberPasswordResetResponse422 = {
+  data: ValidationErrorResponse
+  status: 422
+}
+
+export type issueMemberPasswordResetResponse429 = {
+  data: RateLimitedResponse
+  status: 429
+}
+
+export type issueMemberPasswordResetResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type issueMemberPasswordResetResponseSuccess = (issueMemberPasswordResetResponse200) & {
+  headers: Headers;
+};
+export type issueMemberPasswordResetResponseError = (issueMemberPasswordResetResponse401 | issueMemberPasswordResetResponse403 | issueMemberPasswordResetResponse404 | issueMemberPasswordResetResponse413 | issueMemberPasswordResetResponse422 | issueMemberPasswordResetResponse429 | issueMemberPasswordResetResponse500) & {
+  headers: Headers;
+};
+
+export type issueMemberPasswordResetResponse = (issueMemberPasswordResetResponseSuccess | issueMemberPasswordResetResponseError)
+
+export const getIssueMemberPasswordResetUrl = (userId: string,) => {
+
+
+
+
+  return `/v1/members/${userId}/password-reset`
+}
+
+/**
+ * @summary Issue a reset link for an active lower-role member
+ */
+export const issueMemberPasswordReset = async (userId: string,
+    passwordResetIssuanceRequest: PasswordResetIssuanceRequest, options?: Parameters<typeof customInstance>[1]): Promise<issueMemberPasswordResetResponse> => {
+
+  return customInstance<issueMemberPasswordResetResponse>(getIssueMemberPasswordResetUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passwordResetIssuanceRequest)
+  }
+);}
+
+
+
+
+
+export const getIssueMemberPasswordResetMutationKey = () => ['issueMemberPasswordReset'] as const;
+
+export const getIssueMemberPasswordResetMutationOptions = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof issueMemberPasswordReset>>, TError,IssueMemberPasswordResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof issueMemberPasswordReset>>, TError,IssueMemberPasswordResetMutationVariables, TContext> => {
+
+const mutationKey = getIssueMemberPasswordResetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof issueMemberPasswordReset>>, IssueMemberPasswordResetMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  issueMemberPasswordReset(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IssueMemberPasswordResetMutationResult = NonNullable<Awaited<ReturnType<typeof issueMemberPasswordReset>>>
+    export type IssueMemberPasswordResetMutationBody = BodyType<PasswordResetIssuanceRequest>
+    export type IssueMemberPasswordResetMutationError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>
+    export type IssueMemberPasswordResetMutationVariables = {userId: string;data: BodyType<PasswordResetIssuanceRequest>}
+
+    /** @summary Issue a reset link for an active lower-role member */
+export const useIssueMemberPasswordReset = <TError = ErrorType<UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | PayloadTooLargeResponse | ValidationErrorResponse | RateLimitedResponse | InternalServerErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof issueMemberPasswordReset>>, TError,IssueMemberPasswordResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof issueMemberPasswordReset>>,
+        TError,
+        IssueMemberPasswordResetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIssueMemberPasswordResetMutationOptions(options), queryClient);
     }
 
 export type listAclLabelsResponse200 = {

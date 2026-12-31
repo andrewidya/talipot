@@ -59,6 +59,10 @@ _BOUNDED_AUDIT_METADATA_KEYS = {
     },
     "workspace.settings.updated": {"changed_fields"},
     "workspace.settings.denied": {"code"},
+    "password.reset_issued": {"issuance_path"},
+    "password.reset_denied": {"issuance_path", "code"},
+    "password.reset_confirmed": set(),
+    "password.changed": set(),
 }
 
 
@@ -104,6 +108,8 @@ def _bounded_audit_value(key: str, value: Any) -> Any:
             field for field in value if isinstance(field, str) and 0 < len(field) <= 80
         ]
         return fields if len(fields) <= 20 else None
+    if key == "issuance_path":
+        return value if value in {"members", "pending_invitation", "cli"} else None
     if key == "rerank_applied":
         return value if isinstance(value, bool) else None
     if key == "http_status":

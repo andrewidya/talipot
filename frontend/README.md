@@ -45,10 +45,12 @@ the project environment configuration before using authenticated features.
 
 ## Production Image
 
-Build the static frontend image from the repository root:
+Export `VITE_API_BASE_URL` and `VITE_API_TRUSTED_ORIGINS` for the trusted HTTPS API,
+then build the static frontend image from the repository root:
 
 ```bash
-docker build -f frontend/Dockerfile -t talipot/frontend:release frontend
+docker build -f frontend/Dockerfile -t talipot/frontend:release \
+  --build-arg VITE_API_BASE_URL --build-arg VITE_API_TRUSTED_ORIGINS frontend
 docker run --rm -p 8080:8080 talipot/frontend:release
 ```
 

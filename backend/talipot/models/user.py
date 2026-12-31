@@ -10,6 +10,7 @@ from talipot.models.mixins import TimestampMixin
 
 if TYPE_CHECKING:
     from talipot.models.membership import Membership
+    from talipot.models.password_reset import PasswordReset
     from talipot.models.session import SessionRecord
 
 
@@ -31,4 +32,14 @@ class User(TimestampMixin, Base):
     )
     sessions: Mapped[list[SessionRecord]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
+    )
+    password_resets: Mapped[list[PasswordReset]] = relationship(
+        foreign_keys="PasswordReset.user_id",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    issued_password_resets: Mapped[list[PasswordReset]] = relationship(
+        foreign_keys="PasswordReset.issuer_user_id",
+        back_populates="issuer",
+        passive_deletes="all",
     )

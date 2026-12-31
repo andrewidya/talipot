@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from talipot.core.config import Settings, get_settings
 from talipot.core.errors import AppError
 from talipot.core.rate_limit import LoginRateLimiter
-from talipot.core.rbac import Principal
+from talipot.core.rbac import Principal, require_role
 from talipot.core.security import (
     derive_csrf_token,
     generate_secret,
@@ -112,7 +112,9 @@ def login(
             details=[{"field": "retry_after", "message": str(retry_after)}],
         )
 
-    user = db.scalar(select(User).where(User.email == normalized_email))
+    user = db.scalar(
+        select(User).where(User.email == normalized_email).with_for_update()
+    )
     membership = None
     if user is not None:
         membership = db.scalar(
@@ -272,6 +274,71 @@ def get_authenticated_api_key(
     return AuthenticatedApiKey(credentials=credentials, tenant=tenant)
 
 
+def authorize_workspace_access_change(
+    db: Session,
+    *,
+    principal: Principal,
+    session_id: UUID | None,
+    target_user_id: UUID | None = None,
+) -> str:
+    require_role(principal, "owner", "admin")
+    actor_id = principal.user_id
+    if actor_id is None:
+        raise AppError("unauthenticated", "Authentication is required.", 401)
+    tenant_id = principal.tenant_id
+    db.execute(
+        select(Tenant).where(Tenant.id == tenant_id).with_for_update(key_share=True)
+    )
+    account_ids = {actor_id}
+    if target_user_id is not None:
+        account_ids.add(target_user_id)
+    # Match credential mutations: lock accounts in ID order before session rows.
+    db.execute(
+        select(User.id)
+        .join(Membership, Membership.user_id == User.id)
+        .where(User.id.in_(account_ids), Membership.tenant_id == tenant_id)
+        .order_by(User.id)
+        .with_for_update(of=User)
+    )
+    if session_id is not None:
+        _recheck_workspace_session(
+            db, session_id=session_id, tenant_id=tenant_id, actor_id=actor_id
+        )
+    actor_role = db.scalar(
+        select(Membership.role).where(
+            Membership.tenant_id == tenant_id, Membership.user_id == actor_id
+        )
+    )
+    if actor_role not in {"owner", "admin"}:
+        raise AppError(
+            "forbidden", "You do not have permission to perform this action.", 403
+        )
+    return actor_role
+
+
+def _recheck_workspace_session(
+    db: Session, *, session_id: UUID, tenant_id: UUID, actor_id: UUID
+) -> None:
+    session = db.scalar(
+        select(SessionRecord)
+        .where(
+            SessionRecord.id == session_id,
+            SessionRecord.tenant_id == tenant_id,
+            SessionRecord.user_id == actor_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    now = datetime.now(UTC)
+    if (
+        session is None
+        or session.revoked_at is not None
+        or now >= session.absolute_expires_at
+        or now >= session.idle_expires_at
+    ):
+        raise AppError("unauthenticated", "Authentication is required.", 401)
+
+
 def get_csrf_token(authenticated: AuthenticatedSession) -> str:
     settings = get_settings()
     return derive_csrf_token(
@@ -290,6 +357,17 @@ def revoke_user_sessions(db: Session, *, tenant_id: UUID, user_id: UUID) -> None
         update(SessionRecord)
         .where(
             SessionRecord.tenant_id == tenant_id,
+            SessionRecord.user_id == user_id,
+            SessionRecord.revoked_at.is_(None),
+        )
+        .values(revoked_at=datetime.now(UTC))
+    )
+
+
+def revoke_all_user_sessions(db: Session, *, user_id: UUID) -> None:
+    db.execute(
+        update(SessionRecord)
+        .where(
             SessionRecord.user_id == user_id,
             SessionRecord.revoked_at.is_(None),
         )

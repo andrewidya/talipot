@@ -22,12 +22,15 @@ def test_phase_one_contract_exposes_required_surface() -> None:
         "/v1/auth/logout",
         "/v1/auth/session",
         "/v1/auth/csrf",
+        "/v1/auth/password",
+        "/v1/password-reset/confirm",
         "/v1/invitations",
         "/v1/invitations/{identifier}",
         "/v1/invitations/{token}/accept",
         "/v1/workspace",
         "/v1/members",
         "/v1/members/{user_id}",
+        "/v1/members/{user_id}/password-reset",
         "/v1/acl-labels",
         "/v1/audit-events",
         "/v1/collections",
@@ -45,6 +48,29 @@ def test_contract_bounds_sensitive_inputs_and_declares_failure_responses() -> No
     responses = contract["components"]["responses"]
 
     assert schemas["LoginRequest"]["properties"]["password"]["maxLength"] == 256
+    assert (
+        schemas["PasswordChangeRequest"]["properties"]["current_password"]["maxLength"]
+        == 256
+    )
+    assert (
+        schemas["PasswordChangeRequest"]["properties"]["new_password"]["minLength"]
+        == 12
+    )
+    assert (
+        schemas["PasswordResetConfirmationRequest"]["properties"]["token"]["maxLength"]
+        == 256
+    )
+    assert "InvalidResetLink" in responses
+    assert contract["paths"]["/v1/auth/password"]["post"]["security"] == [
+        {"sessionCookie": []}
+    ]
+    assert contract["paths"]["/v1/password-reset/confirm"]["post"]["security"] == []
+    assert contract["paths"]["/v1/members/{user_id}/password-reset"]["post"][
+        "security"
+    ] == [{"sessionCookie": []}]
+    assert contract["paths"]["/v1/invitations/{identifier}"]["post"]["security"] == [
+        {"sessionCookie": []}
+    ]
     assert (
         schemas["AcceptInvitationRequest"]["properties"]["password"]["maxLength"] == 256
     )
@@ -79,6 +105,7 @@ def test_contract_bounds_sensitive_inputs_and_declares_failure_responses() -> No
 
 def test_contract_marks_sensitive_responses_non_cacheable() -> None:
     contract = yaml.safe_load(CONTRACT_PATH.read_text())
+    schemas = contract["components"]["schemas"]
 
     session_response = contract["paths"]["/v1/auth/session"]["get"]["responses"]["200"]
     csrf_operation = contract["paths"]["/v1/auth/csrf"]["get"]
@@ -101,6 +128,27 @@ def test_contract_marks_sensitive_responses_non_cacheable() -> None:
         "ReferrerPolicy"
     )
     assert accept_response["headers"]["Cache-Control"]["$ref"].endswith("NoStore")
+    assert schemas["AcceptInvitationRequest"]["required"] == [
+        "flow",
+        "email",
+        "password",
+    ]
+    assert schemas["AcceptInvitationRequest"]["properties"]["flow"]["enum"] == [
+        "create_account",
+        "existing_account",
+    ]
+    assert "account_exists" not in schemas["InvitationPreview"]["properties"]
+    for path, method in (
+        ("/v1/auth/password", "post"),
+        ("/v1/password-reset/confirm", "post"),
+        ("/v1/members/{user_id}/password-reset", "post"),
+        ("/v1/invitations/{identifier}", "post"),
+    ):
+        operation = contract["paths"][path][method]
+        response_status = (
+            "200" if path.startswith(("/v1/members", "/v1/invitations")) else "204"
+        )
+        assert operation["responses"][response_status]["headers"]["Cache-Control"]
 
 
 def test_phase_six_contract_declares_role_scoped_observability_and_settings() -> None:

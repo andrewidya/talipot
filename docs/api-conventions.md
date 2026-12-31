@@ -61,15 +61,18 @@ Rules:
 
 ## 5. Endpoint Map
 
-Auth and invitations (provisional until the identity provider is chosen):
+Auth and invitations:
 
 | Method | Path | Auth |
 |---|---|---|
 | POST | `/v1/auth/login` | Public |
 | POST | `/v1/auth/logout` | Session + CSRF |
+| POST | `/v1/auth/password` | Session + CSRF |
+| POST | `/v1/password-reset/confirm` | Public reset token |
 | GET | `/v1/auth/session` | Session |
 | GET | `/v1/invitations/{token}` | Public |
-| POST | `/v1/invitations/{token}/accept` | Public or session |
+| POST | `/v1/invitations/{token}/accept` | Public invitation token and explicit flow |
+| POST | `/v1/invitations/{invitation_id}` | Session + CSRF |
 
 Workspace and access:
 
@@ -79,9 +82,10 @@ Workspace and access:
 | GET | `/v1/workspace/settings` | Session |
 | PATCH | `/v1/workspace/settings` | Session + CSRF |
 | GET | `/v1/members` | Session |
-| PATCH, DELETE | `/v1/members/{user_id}` | Session |
+| PATCH, DELETE | `/v1/members/{user_id}` | Session + CSRF |
+| POST | `/v1/members/{user_id}/password-reset` | Session + CSRF |
 | GET, POST | `/v1/invitations` | Session |
-| DELETE | `/v1/invitations/{invitation_id}` | Session |
+| DELETE | `/v1/invitations/{invitation_id}` | Session + CSRF |
 | GET, POST | `/v1/acl-labels` | Session |
 | DELETE | `/v1/acl-labels/{name}` | Session |
 
@@ -166,7 +170,7 @@ Headers:
 - `Location` for created or accepted resources.
 - `X-Request-ID` on every response.
 - `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`.
-- `Cache-Control: no-store` on session, audit, invitation, search,
+- `Cache-Control: no-store` on password recovery, session, audit, invitation, search,
   observability, workspace-settings, API-key, and MCP responses.
 
 Observability and settings:
@@ -207,6 +211,8 @@ Domain codes:
 - `invite_consumed`
 - `key_revoked`
 - `session_expired`
+- `invalid_reset_link`
+- `password_policy`
 
 Validation errors put field-level details in `error.details`.
 
@@ -381,7 +387,35 @@ Rules:
 
 ## 17. Open Questions
 
-- Final auth endpoints and login flow.
 - Whether search supports metadata filters in MVP.
 - Multipart encoding for repeated `acl_roles`.
 - Whether to expose total counts for small lists.
+
+## 18. Invitation Acceptance Transition
+
+`POST /v1/invitations/{token}/accept` now requires an explicit `flow`:
+
+- `create_account`: `email`, `display_name`, and a new password of 12–256
+  characters. This flow is valid only when the email has no account.
+- `existing_account`: `email` and the account's current password. `display_name`
+  must be omitted or `null`; the existing profile and password are preserved.
+
+Invitation preview never reports whether the email already has an account.
+Well-formed flow mismatches and incorrect current-password proof return the same
+generic status, error code, and message. This is a breaking transition for
+direct clients; deploy the API and console together.
+
+## 19. Password Change and Manual Recovery
+
+- `POST /v1/auth/password` requires the current and replacement passwords. It
+  returns `204`, revokes all account sessions, and invalidates outstanding reset
+  links.
+- Both issuance routes require the issuer's `current_password` in addition to
+  session and CSRF proof. They return `200` with `reset_url` and `expires_at` for
+  manual delivery. Missing and cross-workspace targets use the same `404`.
+- `POST /v1/password-reset/confirm` takes `token` and `new_password` in the JSON
+  body. It returns `204` and revokes all account sessions without creating a new
+  session. Invalid, expired, used, or revoked links return the same
+  `invalid_reset_link` error.
+- The browser reset URL stores the token in the fragment and clears the fragment
+  before submission. Treat the full reset URL as a secret.
