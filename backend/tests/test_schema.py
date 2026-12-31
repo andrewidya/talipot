@@ -39,6 +39,8 @@ def test_phase_one_tables_and_constraints_are_declared() -> None:
         "api_keys",
         "worker_heartbeats",
         "document_cleanup_outbox",
+        "password_resets",
+        "member_removals",
     }
 
     membership_constraints = {

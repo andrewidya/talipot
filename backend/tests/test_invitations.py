@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from talipot.api.deps import get_db
 from talipot.core.config import Settings
@@ -11,6 +12,7 @@ from talipot.core.rbac import Principal
 from talipot.core.security import hash_password
 from talipot.main import app
 from talipot.models.acl_label import AclLabel
+from talipot.models.audit_event import AuditEvent
 from talipot.models.membership import Membership
 from talipot.models.tenant import Tenant
 from talipot.models.user import User
@@ -157,6 +159,15 @@ def test_invitation_endpoints_create_preview_accept_and_revoke(db_session) -> No
             )
             assert login_response.status_code == 200
             csrf = client.get("/v1/auth/csrf").json()["csrf_token"]
+            invalid_revoke = client.delete(
+                "/v1/invitations/invalid-id", headers={"X-CSRF-Token": csrf}
+            )
+            assert invalid_revoke.status_code == 404
+            assert not db_session.scalar(
+                select(AuditEvent.id).where(
+                    AuditEvent.action == "password.reset_denied"
+                )
+            )
             create_response = client.post(
                 "/v1/invitations",
                 headers={"X-CSRF-Token": csrf},
@@ -192,6 +203,11 @@ def test_invitation_endpoints_create_preview_accept_and_revoke(db_session) -> No
                 first_page.json()["items"][0]["id"]
                 != second_page.json()["items"][0]["id"]
             )
+            revoked = client.delete(
+                f"/v1/invitations/{second_create_response.json()['id']}",
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert revoked.status_code == 204
             preview_response = client.get(f"/v1/invitations/{token}")
             assert preview_response.status_code == 200
             assert preview_response.headers["cache-control"] == "no-store"
@@ -200,6 +216,7 @@ def test_invitation_endpoints_create_preview_accept_and_revoke(db_session) -> No
             accept_response = client.post(
                 f"/v1/invitations/{token}/accept",
                 json={
+                    "flow": "create_account",
                     "email": "api@example.com",
                     "display_name": "API User",
                     "password": "a long secure password",

@@ -7,8 +7,8 @@ from talipot.api.deps import get_current_session, require_csrf
 from talipot.api.v1.auth import _auth_response
 from talipot.core.config import get_settings
 from talipot.core.errors import AppError
-from talipot.core.rate_limit import LoginRateLimiter
-from talipot.db.session import get_db
+from talipot.core.rate_limit import DatabaseRateLimiter, LoginRateLimiter
+from talipot.db.session import SessionLocal, get_db
 from talipot.schemas.generated.models import (
     AcceptInvitationRequest,
     AuthResponse,
@@ -16,6 +16,8 @@ from talipot.schemas.generated.models import (
     CreateInvitationRequest,
     InvitationPreview,
     ListInvitation,
+    PasswordResetIssuanceRequest,
+    PasswordResetIssuanceResponse,
     Role,
 )
 from talipot.schemas.generated.models import Invitation as InvitationSchema
@@ -28,12 +30,21 @@ from talipot.services.invitations import (
     preview_invitation,
     revoke_invitation,
 )
+from talipot.services.password_recovery import (
+    issue_invitation_reset,
+    require_console_reset_quota,
+)
 
 router = APIRouter(prefix="/invitations", tags=["invitations"])
 settings = get_settings()
 invitation_limiter = LoginRateLimiter(
     attempts=settings.invitation_rate_limit_attempts,
     window_seconds=settings.invitation_rate_limit_window_seconds,
+)
+password_reset_limiter = DatabaseRateLimiter(
+    SessionLocal,
+    attempts=settings.password_console_rate_limit_attempts,
+    window_seconds=settings.password_console_rate_limit_window_seconds,
 )
 
 
@@ -70,6 +81,7 @@ def accept_endpoint(
         email=str(payload.email),
         display_name=payload.display_name,
         password=payload.password,
+        flow=payload.flow.value,
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
         settings=settings,
@@ -186,6 +198,7 @@ def revoke_endpoint(
         db,
         principal=authenticated.principal,
         invitation_id=invitation_id,
+        session_id=authenticated.session.id,
     )
     record_event(
         db,
@@ -199,3 +212,92 @@ def revoke_endpoint(
         resource_id=str(invitation_id),
     )
     db.commit()
+
+
+@router.post(
+    "/{identifier}",
+    response_model=PasswordResetIssuanceResponse,
+)
+def issue_returning_member_reset_endpoint(
+    identifier: str,
+    payload: PasswordResetIssuanceRequest,
+    request: Request,
+    authenticated: AuthenticatedSession = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> PasswordResetIssuanceResponse:
+    try:
+        require_console_reset_quota(
+            db,
+            password_reset_limiter,
+            f"password-issuance-actor:{authenticated.user.id}",
+        )
+        # Persist the actor attempt even if issuance is denied in the next transaction.
+        db.commit()
+        try:
+            invitation_id = UUID(identifier)
+        except ValueError as error:
+            raise AppError("not_found", "Invitation not found.", 404) from error
+        issued = issue_invitation_reset(
+            db,
+            authenticated=authenticated,
+            invitation_id=invitation_id,
+            csrf_token=request.headers["X-CSRF-Token"],
+            current_password=payload.current_password,
+            settings=settings,
+            limiter=password_reset_limiter,
+        )
+        record_event(
+            db,
+            tenant_id=authenticated.tenant.id,
+            actor_type="user",
+            actor_id=str(authenticated.user.id),
+            action="password.reset_issued",
+            result="ok",
+            request_id=getattr(request.state, "request_id", "req_unknown"),
+            resource_type="invitation",
+            resource_id=str(invitation_id),
+            ip=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+            metadata={"issuance_path": "pending_invitation"},
+        )
+        db.commit()
+    except AppError as error:
+        _record_reset_denial(
+            db,
+            authenticated=authenticated,
+            request=request,
+            error=error,
+        )
+        raise
+
+    return PasswordResetIssuanceResponse(
+        reset_url=f"{settings.app_base_url.rstrip('/')}/reset-password#{issued.token}",
+        expires_at=issued.reset.expires_at,
+    )
+
+
+def _record_reset_denial(
+    db: Session,
+    *,
+    authenticated: AuthenticatedSession,
+    request: Request,
+    error: AppError,
+) -> None:
+    request.state.password_reset_denial_audited = True
+    try:
+        db.rollback()
+        record_event(
+            db,
+            tenant_id=authenticated.tenant.id,
+            actor_type="user",
+            actor_id=str(authenticated.user.id),
+            action="password.reset_denied",
+            result="denied",
+            request_id=getattr(request.state, "request_id", "req_unknown"),
+            ip=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+            metadata={"issuance_path": "pending_invitation", "code": error.code},
+        )
+        db.commit()
+    except Exception:
+        db.rollback()

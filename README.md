@@ -19,6 +19,8 @@ Implemented:
 - User authentication with server-side sessions
 - Workspace memberships and roles
 - One-time workspace invitations
+- Password changes in Account → Security and manually delivered, one-time reset
+  links for eligible accounts
 - ACL label registry
 - Audit events
 - Contract-first REST API foundation
@@ -105,6 +107,25 @@ Talipot RAG is not:
 - A mobile application
 
 More details are available in [`docs/product.md`](docs/product.md).
+
+## Password Change and Recovery
+
+This post-MVP feature is implemented on the feature branch and
+[awaiting integration and release verification](docs/roadmap-status.md#password-recovery-and-change).
+
+- **Signed in:** Open **Account → Security** and enter your current password
+  and a different replacement password. Changing it signs you out on every device.
+- **Locked out:** Ask a workspace owner or admin for a reset link. Eligible
+  active members can receive one from **Members**. A workspace owner can also
+  recover an eligible former member through **Pending invitations**.
+- **Using a reset link:** Set a new password within 15 minutes, then sign in
+  separately. Returning members can use the new password to accept the original
+  invitation using **Use my existing account**.
+- **No eligible manager:** An authorized infrastructure operator can issue a
+  link using the [recovery CLI](docs/security.md#infrastructure-password-recovery).
+
+Links are delivered manually. Talipot does not send password reset emails or
+expose a public reset-request endpoint.
 
 ## Architecture
 
@@ -264,9 +285,13 @@ The backend and frontend Dockerfiles are used for production image builds and
 release verification. The release workflow builds and scans the images but does
 not currently push them to a registry or deploy them.
 
+Export `VITE_API_BASE_URL` and `VITE_API_TRUSTED_ORIGINS` for the deployment's
+trusted HTTPS API before building the frontend image.
+
 ```bash
 docker build -f backend/Dockerfile -t talipot/backend:release backend
-docker build -f frontend/Dockerfile -t talipot/frontend:release frontend
+docker build -f frontend/Dockerfile -t talipot/frontend:release \
+  --build-arg VITE_API_BASE_URL --build-arg VITE_API_TRUSTED_ORIGINS frontend
 ```
 
 The backend listens on port `8000` and uses `/app/.data` as its explicit writable

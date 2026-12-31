@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { InviteMemberDialog } from "@/features/members/invite-member-dialog"
 import { MemberAccessDialog } from "@/features/members/member-access-dialog"
 import { MemberTable } from "@/features/members/member-table"
+import { IssuePasswordResetDialog } from "@/features/members/issue-password-reset-dialog"
 import { queryClient } from "@/lib/query-client"
 
 function getSessionRole(data: unknown): Role | undefined {
@@ -106,10 +107,14 @@ function PendingInvitations({
   invitations,
   isRevoking,
   onSelect,
+  onReset,
+  canIssueReset,
 }: {
   invitations: Invitation[]
   isRevoking: boolean
   onSelect: (invitation: Invitation) => void
+  onReset: (invitation: Invitation) => void
+  canIssueReset: boolean
 }) {
   if (invitations.length === 0) return null
 
@@ -134,14 +139,21 @@ function PendingInvitations({
                 {invitation.role} · {invitation.acl_roles.join(", ")}
               </div>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isRevoking}
-              onClick={() => onSelect(invitation)}
-            >
-              Revoke
-            </Button>
+            <div className="flex gap-2">
+              {canIssueReset && (
+                <Button variant="outline" size="sm" onClick={() => onReset(invitation)}>
+                  Issue reset
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isRevoking}
+                onClick={() => onSelect(invitation)}
+              >
+                Revoke
+              </Button>
+            </div>
           </div>
         ))}
       </div>
@@ -226,11 +238,13 @@ function MemberCollection({
   currentRole,
   onEdit,
   onRemove,
+  onReset,
 }: {
   members: Member[]
   currentRole?: Role
   onEdit: (member: Member) => void
   onRemove: (member: Member) => void
+  onReset: (member: Member) => void
 }) {
   if (members.length === 0) {
     return (
@@ -244,7 +258,13 @@ function MemberCollection({
   }
 
   return (
-    <MemberTable members={members} currentRole={currentRole} onEdit={onEdit} onRemove={onRemove} />
+    <MemberTable
+      members={members}
+      currentRole={currentRole}
+      onEdit={onEdit}
+      onRemove={onRemove}
+      onReset={onReset}
+    />
   )
 }
 
@@ -279,6 +299,8 @@ function MembersContent({
   const [editing, setEditing] = useState<Member | null>(null)
   const [removing, setRemoving] = useState<Member | null>(null)
   const [revoking, setRevoking] = useState<Invitation | null>(null)
+  const [resetMember, setResetMember] = useState<Member | null>(null)
+  const [resetInvitation, setResetInvitation] = useState<Invitation | null>(null)
 
   const removeMember = () => {
     if (!removing) return
@@ -314,12 +336,15 @@ function MembersContent({
         currentRole={currentRole}
         onEdit={setEditing}
         onRemove={setRemoving}
+        onReset={setResetMember}
       />
       <InvitationLoadError visible={canManage && invitationsError} />
       <PendingInvitations
         invitations={invitations}
         isRevoking={revoke.isPending}
         onSelect={setRevoking}
+        onReset={setResetInvitation}
+        canIssueReset={currentRole === "owner"}
       />
       <MemberAccessDialog
         key={editing?.user.id ?? "none"}
@@ -341,6 +366,15 @@ function MembersContent({
         isError={revoke.isError}
         onClose={() => setRevoking(null)}
         onConfirm={revokeInvitation}
+      />
+      <IssuePasswordResetDialog
+        key={resetMember?.user.id ?? resetInvitation?.id ?? "password-reset"}
+        member={resetMember}
+        invitation={resetInvitation}
+        onClose={() => {
+          setResetMember(null)
+          setResetInvitation(null)
+        }}
       />
     </main>
   )

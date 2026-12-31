@@ -10,6 +10,7 @@ from talipot.db.base import Base
 from talipot.models.mixins import TimestampMixin
 
 if TYPE_CHECKING:
+    from talipot.models.password_reset import PasswordReset
     from talipot.models.tenant import Tenant
     from talipot.models.user import User
 
@@ -60,3 +61,6 @@ class Invitation(TimestampMixin, Base):
 
     tenant: Mapped[Tenant] = relationship(back_populates="invitations")
     creator: Mapped[User] = relationship(foreign_keys=[created_by])
+    password_resets: Mapped[list[PasswordReset]] = relationship(
+        back_populates="source_invitation", passive_deletes="all"
+    )

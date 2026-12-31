@@ -102,6 +102,10 @@ release gates still apply.
 - **Measure:** Record time to onboard a member and time for deprovisioning to
   take effect; require zero cross-tenant exposure in release checks.
 
+Manual password recovery and password changes are
+[tracked separately as urgent work](roadmap-status.md#password-recovery-and-change).
+Email delivery for invitations and account recovery remains in 1.3.
+
 ## 2.0 — Scale and Ecosystem
 
 - **Problem and outcome:** Grow ingestion throughput and reduce agent

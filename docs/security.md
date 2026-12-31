@@ -123,6 +123,40 @@ Invitations:
 - Only `owner`/`admin` may create or revoke.
 - Acceptance is audited.
 
+Password recovery:
+
+- Password changes and confirmed resets require a different replacement
+  password and revoke all sessions for the account, across workspaces.
+- Console issuance requires an active session, CSRF proof, and the issuer's
+  current password. Owners and admins may issue links for active members of
+  strictly lower role in the same workspace. Only owners may issue links for
+  returning members with a pending invitation and recorded removal below owner.
+- Reset tokens are stored only as hashes, expire after 15 minutes, and are usable
+  once. A new link replaces any previously active link for that account.
+  Console links are invalidated when eligibility is lost; a returning-member
+  link is also unusable once its invitation is revoked, accepted, or expired.
+- The browser removes the token fragment before submitting the token in the
+  confirmation body. Reset responses use `Cache-Control: no-store` and
+  `Referrer-Policy: no-referrer`. Passwords, reset tokens, and reset URLs must
+  never appear in logs or audit metadata.
+
+### Infrastructure Password Recovery
+
+The deployment's break-glass procedure must authorize the operator and supply
+`TALIPOT_RECOVERY_OPERATOR_AUTHORIZED=1` and `TALIPOT_RECOVERY_OPERATOR_ID` from
+trusted infrastructure. An application role or console session does not confer
+operator access.
+
+In the backend runtime with the production configuration loaded, run:
+
+```sh
+python -m talipot.cli password-reset --email user@example.com
+```
+
+The CLI validates production configuration, accepts one existing account per
+invocation, and prints the link once after commit. Verify the recipient out of
+band and deliver the link manually. Keep stdout out of shared logs and tickets.
+
 Login protection:
 
 - Rate limit by IP and account identifier.
@@ -219,7 +253,12 @@ Deletion and retention:
 - Session cookie is `httpOnly`; never store auth tokens in localStorage.
 - React escaping is mandatory; avoid `dangerouslySetInnerHTML`.
 - Chunk content is rendered as text, not HTML.
-- CSP at the proxy: `default-src 'self'`, `frame-ancestors 'none'`.
+- CSP at the proxy: `default-src 'self'`, `frame-ancestors 'none'`, and
+  `connect-src` restricted to the frontend origin and its configured API origin.
+  The frontend Docker build uses Vite's production environment for both Nginx
+  and the browser client, including `frontend/.env.production` when present.
+  Set `VITE_API_BASE_URL` and `VITE_API_TRUSTED_ORIGINS` as build arguments for
+  release deployments. The build rejects a missing or untrusted HTTPS origin.
 - `X-Content-Type-Options: nosniff`.
 - CORS allowlist, no wildcard with credentials.
 - API key display is one-time; copy action does not persist the key.
@@ -340,12 +379,12 @@ Security verification is defined in `docs/testing-strategy.md`. Minimum coverage
 
 ## 22. Open Decisions
 
-- Identity provider and password reset flow.
+- Future external identity provider selection.
 - MFA timeline.
-- Administrator session revocation.
+- Manual administrator session revocation outside password changes and resets.
 - PostgreSQL RLS as a second isolation layer.
 - KMS or secret manager choice.
 - Malware scanning timeline.
 - Audit retention and legal hold.
 - Data residency requirements.
-- Break-glass access policy.
+- Deployment-specific approval and access policy for break-glass operators.

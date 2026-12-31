@@ -1,4 +1,4 @@
-import { MoreHorizontal, ShieldAlert } from "lucide-react"
+import { KeyRound, MoreHorizontal, ShieldAlert } from "lucide-react"
 
 import type { Member, Role } from "@/api/generated"
 import { Badge } from "@/components/ui/badge"
@@ -16,6 +16,7 @@ type MemberTableProps = {
   members: Member[]
   onEdit: (member: Member) => void
   onRemove: (member: Member) => void
+  onReset: (member: Member) => void
   currentRole?: Role
 }
 
@@ -25,7 +26,7 @@ function removeTitle(isLastOwner: boolean, cannotManageOwner: boolean): string {
   return "Remove member"
 }
 
-export function MemberTable({ members, onEdit, onRemove, currentRole }: MemberTableProps) {
+export function MemberTable({ members, onEdit, onRemove, onReset, currentRole }: MemberTableProps) {
   const ownerCount = members.filter((member) => member.role === "owner").length
   return (
     <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
@@ -43,6 +44,12 @@ export function MemberTable({ members, onEdit, onRemove, currentRole }: MemberTa
           {members.map((member) => {
             const isLastOwner = member.role === "owner" && ownerCount === 1
             const cannotManageOwner = member.role === "owner" && currentRole !== "owner"
+            const roleRank = { viewer: 1, editor: 2, admin: 3, owner: 4 } as const
+            const canReset =
+              (currentRole === "owner" || currentRole === "admin") &&
+              member.role !== "owner" &&
+              currentRole !== undefined &&
+              roleRank[member.role] < roleRank[currentRole]
             return (
               <TableRow key={member.user.id}>
                 <TableCell>
@@ -65,6 +72,16 @@ export function MemberTable({ members, onEdit, onRemove, currentRole }: MemberTa
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Issue password reset for ${member.user.email}`}
+                      disabled={!canReset}
+                      title={canReset ? "Issue password reset" : "Target role is not eligible"}
+                      onClick={() => onReset(member)}
+                    >
+                      <KeyRound />
+                    </Button>
                     <Button
                       variant="ghost"
                       size="icon-sm"

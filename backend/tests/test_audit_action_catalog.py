@@ -4,7 +4,7 @@ from pathlib import Path
 
 ACTION_PATTERN = re.compile(
     r"(?:acl_label|api_key|auth|authorization|bootstrap|chunk|collection|"
-    r"document|invite|member|search|workspace)\.[a-z_]+(?:\.[a-z_]+)?"
+    r"document|invite|member|password|search|workspace)\.[a-z_]+(?:\.[a-z_]+)?"
 )
 
 
