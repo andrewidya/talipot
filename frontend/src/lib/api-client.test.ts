@@ -74,6 +74,7 @@ describe("API client security", () => {
   it("handles protected invitation revoke but not public invitation reads", () => {
     expect(shouldHandleSessionExpiry("get", "/v1/invitations/token", 401)).toBe(false)
     expect(shouldHandleSessionExpiry("post", "/v1/invitations/token/accept", 401)).toBe(false)
+    expect(shouldHandleSessionExpiry("post", "/v1/password-reset/confirm", 401)).toBe(false)
     expect(shouldHandleSessionExpiry("delete", "/v1/invitations/id", 401)).toBe(true)
     expect(shouldHandleSessionExpiry("patch", "/v1/members/id", 401)).toBe(true)
   })

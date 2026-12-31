@@ -113,10 +113,19 @@ as `full` or `ACL-visible`; backend authorization remains authoritative.
 | Invite member | ✅ | ⚠️ | ❌ | ❌ |
 | Change member role or ACL | ✅ | ⚠️ | ❌ | ❌ |
 | Remove member | ✅ | ⚠️ | ❌ | ❌ |
+| Change own password | ✅ | ✅ | ✅ | ✅ |
+| Issue a reset link for an active member | ⚠️ | ⚠️ | ❌ | ❌ |
+| Issue a reset link for a returning member | ⚠️ | ❌ | ❌ | ❌ |
 | View audit log | ✅ | ✅ | ❌ | ❌ |
 | View operational summary | ✅ full | ✅ full | ✅ ACL-visible | ✅ ACL-visible |
 
 `⚠️` Admin may act only on non-owner members and may not grant `owner`.
+
+Active-member reset issuance requires a different account with a strictly lower
+role in the same workspace. Returning-member issuance requires an active pending
+invitation, no active membership in that workspace, and recorded removal with a
+role below owner. Both require reauthentication with the issuer's current
+password. Emergency CLI issuance requires separate infrastructure authorization.
 
 ### 6.2 Content
 
@@ -151,6 +160,9 @@ Hidden resources return `404`.
 | Manage MCP connection settings | ✅ | ✅ | ❌ | ❌ |
 | Update retrieval/settings | ✅ | ✅ | ❌ | ❌ |
 | Manage rate limits | ✅ | ✅ | ❌ | ❌ |
+| Issue reset for lower-role active member | ✅ | ✅ | ❌ | ❌ |
+| Issue reset for eligible returning member | ✅ | ❌ | ❌ | ❌ |
+| Infrastructure break-glass reset CLI | ❌ | ❌ | ❌ | ❌ |
 
 ## 7. API Key Scopes
 
@@ -211,6 +223,7 @@ No administrative MCP tools are exposed in MVP.
 | Change role or ACL | Audit event required; escalation check |
 | Delete collection/document | Audit event required; destructive confirmation in UI |
 | Auth failure | Audit event with rate limiting |
+| Password change/reset | Current-password proof for changes and console issuance; changes and confirmed resets revoke all account sessions and are audited atomically |
 
 ## 10. Audit Requirements
 
@@ -218,6 +231,7 @@ Events:
 
 - Login success/failure, logout.
 - Invite created, accepted, revoked.
+- Password changed; reset issued, denied, or confirmed.
 - Member role/ACL changed, member removed.
 - API key created, revoked.
 - Document ingested, updated, deleted, reindexed.
@@ -233,7 +247,8 @@ Fields:
 `event_id`, `timestamp`, `tenant_id`, `actor_type`, `actor_id`, `action`,
 `resource_type`, `resource_id`, `result`, `request_id`, `ip`, `user_agent`.
 
-Never log secrets, raw API keys, invite tokens, or full document content.
+Never log secrets, raw API keys, invite tokens, reset tokens or links, or full
+document content.
 
 ## 11. Verification Matrix
 

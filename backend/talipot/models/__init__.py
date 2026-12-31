@@ -8,7 +8,9 @@ from talipot.models.document_cleanup_outbox import DocumentCleanupOutbox
 from talipot.models.idempotency_key import IdempotencyKey
 from talipot.models.ingestion_job import IngestionJob
 from talipot.models.invitation import Invitation
+from talipot.models.member_removal import MemberRemoval
 from talipot.models.membership import Membership
+from talipot.models.password_reset import PasswordReset
 from talipot.models.rate_limit_bucket import RateLimitBucket
 from talipot.models.session import SessionRecord
 from talipot.models.tenant import Tenant
@@ -26,7 +28,9 @@ __all__ = [
     "IdempotencyKey",
     "IngestionJob",
     "Invitation",
+    "MemberRemoval",
     "Membership",
+    "PasswordReset",
     "RateLimitBucket",
     "SessionRecord",
     "Tenant",

@@ -11,6 +11,7 @@ from talipot.api.v1 import (
     mcp_info,
     members,
     observability,
+    password_reset,
     search,
     workspace,
 )
@@ -21,6 +22,7 @@ router = APIRouter(max_body_size=settings.request_body_max_bytes)
 # Multipart framing adds a small amount of overhead beyond the raw file limit.
 content_router = APIRouter()
 router.include_router(auth.router)
+router.include_router(password_reset.router)
 router.include_router(invitations.router)
 router.include_router(workspace.router)
 router.include_router(observability.router)

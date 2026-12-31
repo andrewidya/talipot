@@ -92,6 +92,9 @@ provable denial and audit trails.
 6. If ingestion fails, operator inspects the error, fixes the source, and retries.
 7. An authorized operator can permanently delete a document; database records are
    removed immediately and the private source file is cleaned asynchronously.
+8. A signed-in user changes their password in Account → Security. A locked-out
+   user obtains a one-time link from an eligible workspace manager or an authorized
+   infrastructure operator, sets a new password, and signs in separately.
 
 ## 9. MVP Scope
 
@@ -99,6 +102,8 @@ provable denial and audit trails.
 
 - Multi-tenant workspaces, members, invitations via one-time link, and roles.
 - Cookie-based admin sessions with CSRF protection.
+- Password changes and manual recovery through authorized console issuance or an
+  infrastructure-only emergency CLI.
 - Collections with chunking configuration.
 - Document ingestion for PDF, DOCX, Markdown, HTML, and plain text.
 - Async ingestion with status, retry, and idempotency by content hash.
@@ -120,6 +125,7 @@ provable denial and audit trails.
 - Billing and subscription management.
 - SSO/SAML and external identity providers.
 - Email delivery; invitations and password resets use copyable one-time links.
+- Public password reset requests.
 - Semantic chunking and custom parsers beyond supported formats.
 - Webhooks, public sharing, annotations, and feedback loops.
 - Evaluation harness and golden-query dashboards.

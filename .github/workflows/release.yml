@@ -89,6 +89,9 @@ jobs:
         with:
           context: frontend
           file: frontend/Dockerfile
+          build-args: |
+            VITE_API_BASE_URL=https://api.example.com
+            VITE_API_TRUSTED_ORIGINS=https://api.example.com
           tags: talipot/frontend:ci
           load: true
       - uses: aquasecurity/trivy-action@v0.36.0

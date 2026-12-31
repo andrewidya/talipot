@@ -277,13 +277,50 @@ class CreateInvitationRequest(BaseModel):
     acl_roles: list[AclRole] = Field(..., max_length=64, min_length=1)
 
 
+class Flow(Enum):
+    create_account = 'create_account'
+    existing_account = 'existing_account'
+
+
 class AcceptInvitationRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
+    flow: Flow
     email: EmailStr
-    display_name: constr(min_length=1, max_length=120)
-    password: constr(min_length=12, max_length=256)
+    display_name: constr(max_length=120) | None = None
+    password: constr(min_length=1, max_length=256)
+
+
+class PasswordChangeRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    current_password: constr(min_length=1, max_length=256)
+    new_password: constr(min_length=12, max_length=256)
+
+
+class PasswordResetIssuanceRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    current_password: constr(min_length=1, max_length=256)
+
+
+class PasswordResetConfirmationRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    token: constr(min_length=1, max_length=256)
+    new_password: constr(min_length=12, max_length=256)
+
+
+class PasswordResetIssuanceResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reset_url: AnyUrl
+    expires_at: AwareDatetime
 
 
 class MemberList(BaseModel):

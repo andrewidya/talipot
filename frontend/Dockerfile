@@ -7,7 +7,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
-RUN npm run build
+ARG VITE_API_BASE_URL
+ARG VITE_API_TRUSTED_ORIGINS
+RUN node scripts/configure-nginx.mjs && npm run build
 
 FROM nginx:1.29-alpine AS runtime
 
@@ -17,7 +19,7 @@ RUN addgroup -S -g 10001 talipot \
     && chown -R talipot:talipot /var/cache/nginx /var/log/nginx /tmp/nginx \
     && chown -R talipot:talipot /usr/share/nginx/html
 
-COPY nginx.conf /etc/nginx/nginx.conf
+COPY --from=builder /app/nginx.conf /etc/nginx/nginx.conf
 COPY --from=builder --chown=talipot:talipot /app/dist /usr/share/nginx/html
 
 USER 10001:10001

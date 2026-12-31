@@ -15,13 +15,23 @@ from talipot.core.security import (
     hash_password,
     hash_secret,
     normalize_email,
+    verify_password,
 )
 from talipot.models.acl_label import AclLabel
 from talipot.models.invitation import Invitation
 from talipot.models.membership import Membership
 from talipot.models.tenant import Tenant
 from talipot.models.user import User
-from talipot.services.auth import CreatedSession, create_session
+from talipot.services.auth import (
+    DUMMY_PASSWORD_HASH,
+    CreatedSession,
+    authorize_workspace_access_change,
+    create_session,
+)
+from talipot.services.password_recovery import (
+    invalidate_ineligible_console_resets,
+    invalidate_invitation_resets,
+)
 
 invitation_rate_limiter = LoginRateLimiter()
 
@@ -140,8 +150,9 @@ def accept_invitation(
     *,
     token: str,
     email: str,
-    display_name: str,
+    display_name: str | None,
     password: str,
+    flow: str = "create_account",
     ip: str | None,
     user_agent: str | None,
     settings: Settings,
@@ -170,46 +181,42 @@ def accept_invitation(
 
     try:
         invitation = db.scalar(
-            select(Invitation)
-            .where(Invitation.token_hash == hash_secret(token))
-            .with_for_update()
+            select(Invitation).where(Invitation.token_hash == hash_secret(token))
         )
-        now = datetime.now(UTC)
         if invitation is None or invitation.revoked_at is not None:
             raise AppError("not_found", "Invitation not found.", 404)
+        db.execute(
+            select(Tenant)
+            .where(Tenant.id == invitation.tenant_id)
+            .with_for_update(key_share=True)
+        )
+        invitation = db.scalar(
+            select(Invitation)
+            .where(Invitation.id == invitation.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if invitation is None:
+            raise AppError("not_found", "Invitation not found.", 404)
+        now = datetime.now(UTC)
         if invitation.accepted_at is not None or invitation.expires_at <= now:
             raise AppError("invite_expired", "This invitation is no longer valid.", 410)
+        if invitation.revoked_at is not None:
+            raise AppError("not_found", "Invitation not found.", 404)
         if normalized_email != invitation.email:
             raise AppError("forbidden", "The invitation email does not match.", 403)
-        if len(password) < 12:
+        if flow == "create_account" and len(password) < 12:
             raise AppError(
                 "validation_error", "Password must be at least 12 characters.", 422
             )
 
-        user = db.scalar(select(User).where(User.email == invitation.email))
-        if user is None:
-            user = User(
-                email=invitation.email,
-                display_name=display_name.strip(),
-                password_hash=hash_password(password),
-            )
-            db.add(user)
-            db.flush()
-        elif (
-            db.scalar(
-                select(Membership).where(
-                    Membership.user_id == user.id,
-                    Membership.tenant_id == invitation.tenant_id,
-                )
-            )
-            is not None
-        ):
-            raise AppError(
-                "conflict", "That email already has a workspace membership.", 409
-            )
-        else:
-            user.display_name = display_name.strip()
-            user.password_hash = hash_password(password)
+        user = _resolve_acceptance_user(
+            db,
+            invitation=invitation,
+            flow=flow,
+            display_name=display_name,
+            password=password,
+        )
 
         membership = Membership(
             tenant_id=invitation.tenant_id,
@@ -219,6 +226,9 @@ def accept_invitation(
         )
         db.add(membership)
         invitation.accepted_at = now
+        db.flush()
+        invalidate_invitation_resets(db, invitation_id=invitation.id)
+        invalidate_ineligible_console_resets(db, tenant_id=invitation.tenant_id)
         db.flush()
         tenant = db.get(Tenant, invitation.tenant_id)
         if tenant is None:
@@ -238,23 +248,88 @@ def accept_invitation(
         raise
 
 
+def _resolve_acceptance_user(
+    db: Session,
+    *,
+    invitation: Invitation,
+    flow: str,
+    display_name: str | None,
+    password: str,
+) -> User:
+    invalid = AppError(
+        "invitation_credentials_invalid",
+        "The invitation credentials are invalid.",
+        403,
+    )
+    if flow not in {"create_account", "existing_account"}:
+        raise invalid
+    if flow == "create_account" and not display_name:
+        raise invalid
+    if flow == "existing_account" and display_name is not None:
+        raise invalid
+
+    user = db.scalar(
+        select(User)
+        .where(User.email == invitation.email)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if flow == "create_account":
+        password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
+        verify_password(password_hash, password)
+        if user is not None:
+            raise invalid
+        user = User(
+            email=invitation.email,
+            display_name=display_name.strip(),
+            password_hash=hash_password(password),
+        )
+        db.add(user)
+        db.flush()
+        return user
+
+    password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
+    password_matches = verify_password(password_hash, password)
+    if user is None or not password_matches:
+        raise invalid
+    has_membership = db.scalar(
+        select(Membership).where(
+            Membership.user_id == user.id,
+            Membership.tenant_id == invitation.tenant_id,
+        )
+    )
+    if has_membership is not None:
+        raise invalid
+    return user
+
+
 def revoke_invitation(
-    db: Session, *, principal: Principal, invitation_id: UUID
+    db: Session,
+    *,
+    principal: Principal,
+    invitation_id: UUID,
+    session_id: UUID | None = None,
 ) -> None:
-    require_role(principal, "owner", "admin")
+    actor_role = authorize_workspace_access_change(
+        db, principal=principal, session_id=session_id
+    )
     invitation = db.scalar(
-        select(Invitation).where(
+        select(Invitation)
+        .where(
             Invitation.id == invitation_id,
             Invitation.tenant_id == principal.tenant_id,
         )
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if invitation is None:
         raise AppError("not_found", "Invitation not found.", 404)
-    if not can_grant_role(principal.role, invitation.role):
+    if not can_grant_role(actor_role, invitation.role):
         raise AppError("forbidden", "You cannot revoke that invitation.", 403)
     if invitation.accepted_at is not None:
         raise AppError("conflict", "Accepted invitations cannot be revoked.", 409)
     invitation.revoked_at = datetime.now(UTC)
+    invalidate_invitation_resets(db, invitation_id=invitation.id)
     db.flush()
 
 

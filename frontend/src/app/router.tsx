@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from "react-router"
 import { SessionGate } from "@/features/auth/session-gate"
 import { AppShell } from "@/components/layout/app-shell"
 import { LoginPage } from "@/features/auth/login-page"
+import { AccountSecurityPage } from "@/features/auth/account-security-page"
+import { ResetPasswordPage } from "@/features/auth/reset-password-page"
 import { AcceptInvitationPage } from "@/features/auth/accept-invitation-page"
 import { DashboardPage } from "@/features/dashboard/dashboard-page"
 import { DesignPage } from "@/features/design/design-page"
@@ -19,6 +21,7 @@ export function AppRouter() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/invitations/:token" element={<AcceptInvitationPage />} />
       <Route
         path="/"
@@ -106,6 +109,16 @@ export function AppRouter() {
           <SessionGate>
             <AppShell>
               <SettingsPage />
+            </AppShell>
+          </SessionGate>
+        }
+      />
+      <Route
+        path="/settings/security"
+        element={
+          <SessionGate>
+            <AppShell>
+              <AccountSecurityPage />
             </AppShell>
           </SessionGate>
         }

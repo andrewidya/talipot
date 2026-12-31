@@ -82,9 +82,13 @@ release.
 
 ## Container Evidence
 
+Export `VITE_API_BASE_URL` and `VITE_API_TRUSTED_ORIGINS` with the deployment's
+trusted HTTPS API configuration before building the frontend image.
+
 ```sh
 docker build -f backend/Dockerfile -t talipot/backend:release backend
-docker build -f frontend/Dockerfile -t talipot/frontend:release frontend
+docker build -f frontend/Dockerfile -t talipot/frontend:release \
+  --build-arg VITE_API_BASE_URL --build-arg VITE_API_TRUSTED_ORIGINS frontend
 docker run --rm --user 10001:10001 talipot/frontend:release
 ```
 

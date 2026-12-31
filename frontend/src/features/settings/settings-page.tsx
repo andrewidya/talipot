@@ -7,7 +7,7 @@ import {
   type WorkspaceSettings,
 } from "@/api/generated"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -158,6 +158,17 @@ export function SettingsPage() {
               Only workspace owners and admins can edit workspace metadata.
             </p>
           )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Account security</CardTitle>
+          <CardDescription>Update your password and revoke active sessions.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <a className={buttonVariants({ variant: "outline" })} href="/settings/security">
+            Open security settings
+          </a>
         </CardContent>
       </Card>
       <Card>

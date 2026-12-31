@@ -44,6 +44,9 @@ export function shouldHandleSessionExpiry(
   if (normalizedMethod === "post" && /^\/v1\/invitations\/[^/]+\/accept$/.test(path)) {
     return false
   }
+  if (normalizedMethod === "post" && path === "/v1/password-reset/confirm") {
+    return false
+  }
   return true
 }
 

@@ -7,15 +7,16 @@ from sqlalchemy.orm import Session
 from talipot.api.deps import get_current_session, require_csrf
 from talipot.core.config import get_settings
 from talipot.core.errors import AppError
-from talipot.core.rate_limit import LoginRateLimiter
+from talipot.core.rate_limit import DatabaseRateLimiter, LoginRateLimiter
 from talipot.core.security import normalize_email
-from talipot.db.session import get_db
+from talipot.db.session import SessionLocal, get_db
 from talipot.models.membership import Membership
 from talipot.models.user import User
 from talipot.schemas.generated.models import (
     AuthResponse,
     CsrfResponse,
     LoginRequest,
+    PasswordChangeRequest,
     Role,
     SessionContext,
     UserSummary,
@@ -23,12 +24,18 @@ from talipot.schemas.generated.models import (
 )
 from talipot.services.audit import record_event
 from talipot.services.auth import AuthenticatedSession, get_csrf_token, login, logout
+from talipot.services.password_recovery import change_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
 login_limiter = LoginRateLimiter(
     attempts=settings.login_rate_limit_attempts,
     window_seconds=settings.login_rate_limit_window_seconds,
+)
+password_console_limiter = DatabaseRateLimiter(
+    SessionLocal,
+    attempts=settings.password_console_rate_limit_attempts,
+    window_seconds=settings.password_console_rate_limit_window_seconds,
 )
 
 
@@ -161,3 +168,40 @@ def csrf_endpoint(
     authenticated: AuthenticatedSession = Depends(get_current_session),
 ) -> CsrfResponse:
     return CsrfResponse(csrf_token=get_csrf_token(authenticated))
+
+
+@router.post("/password", status_code=204)
+def change_password_endpoint(
+    payload: PasswordChangeRequest,
+    request: Request,
+    response: Response,
+    authenticated: AuthenticatedSession = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> None:
+    retry_after = password_console_limiter.consume(
+        [
+            f"password-change-user:{authenticated.user.id}",
+            "password-change-ip:"
+            f"{request.client.host if request.client else 'unknown'}",
+        ]
+    )
+    if retry_after is not None:
+        raise AppError(
+            "rate_limited",
+            "Too many password attempts. Try again later.",
+            429,
+            details=[{"field": "retry_after", "message": str(retry_after)}],
+        )
+    change_password(
+        db,
+        authenticated=authenticated,
+        csrf_token=request.headers["X-CSRF-Token"],
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+        settings=settings,
+        request_id=getattr(request.state, "request_id", "req_unknown"),
+        ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    db.commit()
+    response.delete_cookie(settings.session_cookie_name, path="/")

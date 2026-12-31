@@ -178,6 +178,71 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /v1/auth/password:
+    post:
+      tags: [auth]
+      operationId: changePassword
+      summary: Change the current account password
+      description: Requires the active console session, session-bound CSRF proof, and current password. The replacement must differ from the current password.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '204':
+          description: Password changed and all account sessions revoked.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/password-reset/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmPasswordReset
+      summary: Confirm a password reset link
+      description: Accepts the opaque reset token in the request body. The endpoint creates no session and returns a generic invalid-link response for unusable tokens.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmationRequest'
+      responses:
+        '204':
+          description: Password reset confirmed; sign in separately.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Referrer-Policy:
+              $ref: '#/components/headers/ReferrerPolicy'
+        '400':
+          $ref: '#/components/responses/InvalidResetLink'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/invitations/{identifier}:
     get:
       tags: [invitations]
@@ -224,6 +289,48 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [invitations]
+      operationId: issueInvitationPasswordReset
+      summary: Issue a reset link for an eligible returning member
+      description: For POST, identifier is the pending invitation UUID. Only an owner may issue a link for an existing former member with matching removal evidence.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationIdentifier'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetIssuanceRequest'
+      responses:
+        '200':
+          description: Reset link returned once for manual delivery.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Referrer-Policy:
+              $ref: '#/components/headers/ReferrerPolicy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetIssuanceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /v1/invitations/{token}/accept:
@@ -515,6 +622,48 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/members/{user_id}/password-reset:
+    post:
+      tags: [members]
+      operationId: issueMemberPasswordReset
+      summary: Issue a reset link for an active lower-role member
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetIssuanceRequest'
+      responses:
+        '200':
+          description: Reset link returned once for manual delivery.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Referrer-Policy:
+              $ref: '#/components/headers/ReferrerPolicy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetIssuanceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /v1/acl-labels:
@@ -1302,6 +1451,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
+    InvalidResetLink:
+      description: Reset link is unknown, expired, replaced, revoked, or already used.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
     Conflict:
       description: Request conflicts with current state.
       content:
@@ -1807,21 +1962,70 @@ components:
             maxLength: 64
     AcceptInvitationRequest:
       type: object
-      required: [email, display_name, password]
+      required: [flow, email, password]
       additionalProperties: false
       properties:
+        flow:
+          type: string
+          enum: [create_account, existing_account]
         email:
           type: string
           format: email
           maxLength: 320
         display_name:
-          type: string
-          minLength: 1
+          type: [string, 'null']
           maxLength: 120
         password:
           type: string
+          minLength: 1
+          maxLength: 256
+      description: For create_account, password must be 12–256 characters and display_name is required. For existing_account, password is the current password and display_name must be null or omitted.
+    PasswordChangeRequest:
+      type: object
+      required: [current_password, new_password]
+      additionalProperties: false
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 256
+        new_password:
+          type: string
           minLength: 12
           maxLength: 256
+    PasswordResetIssuanceRequest:
+      type: object
+      required: [current_password]
+      additionalProperties: false
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 256
+    PasswordResetConfirmationRequest:
+      type: object
+      required: [token, new_password]
+      additionalProperties: false
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 256
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 256
+    PasswordResetIssuanceResponse:
+      type: object
+      required: [reset_url, expires_at]
+      additionalProperties: false
+      properties:
+        reset_url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
     MemberList:
       type: object
       required: [items, next_cursor]

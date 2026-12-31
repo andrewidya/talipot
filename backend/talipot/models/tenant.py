@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from talipot.models.document import Document
     from talipot.models.invitation import Invitation
     from talipot.models.membership import Membership
+    from talipot.models.password_reset import PasswordReset
     from talipot.models.session import SessionRecord
 
 
@@ -46,6 +47,9 @@ class Tenant(TimestampMixin, Base):
     )
     audit_events: Mapped[list[AuditEvent]] = relationship(
         back_populates="tenant", cascade="all, delete-orphan"
+    )
+    password_resets: Mapped[list[PasswordReset]] = relationship(
+        back_populates="tenant", passive_deletes="all"
     )
     chunks: Mapped[list[Chunk]] = relationship(
         back_populates="tenant",

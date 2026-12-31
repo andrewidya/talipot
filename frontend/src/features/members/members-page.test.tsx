@@ -19,6 +19,18 @@ vi.mock("@/api/generated", () => ({
   useListInvitations: vi.fn(),
   useListMembers: vi.fn(),
   useRevokeInvitation: vi.fn(),
+  useIssueInvitationPasswordReset: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    mutate: vi.fn(),
+    reset: vi.fn(),
+  })),
+  useIssueMemberPasswordReset: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    mutate: vi.fn(),
+    reset: vi.fn(),
+  })),
   useCreateInvitation: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
   useUpdateMember: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
   useRemoveMember: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),

@@ -101,6 +101,9 @@ export function LoginPage() {
             <Button className="w-full" type="submit" disabled={login.isPending}>
               {login.isPending ? "Signing in…" : "Sign in"}
             </Button>
+            <p className="text-center text-sm text-muted-foreground">
+              Need a reset link? Contact your workspace owner or admin.
+            </p>
           </form>
         </CardContent>
       </Card>

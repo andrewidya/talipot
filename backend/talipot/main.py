@@ -92,6 +92,51 @@ def log_audit_failure(request_id: str) -> None:
     logger.warning("authorization denial audit write failed request_id=%s", request_id)
 
 
+def _password_reset_issuance_path(request: Request) -> str | None:
+    if request.method != "POST":
+        return None
+    parts = request.url.path.strip("/").split("/")
+    if (
+        len(parts) == 4
+        and parts[:2] == ["v1", "members"]
+        and parts[3] == "password-reset"
+    ):
+        return "members"
+    if len(parts) == 3 and parts[:2] == ["v1", "invitations"]:
+        return "pending_invitation"
+    return None
+
+
+def _record_password_reset_denial(
+    request: Request, *, code: str, issuance_path: str
+) -> None:
+    if getattr(request.state, "password_reset_denial_audited", False):
+        return
+    request.state.password_reset_denial_audited = True
+    authenticated = getattr(request.state, "authenticated", None)
+    db = getattr(request.state, "db", None)
+    if authenticated is None or db is None:
+        return
+    try:
+        db.rollback()
+        record_event(
+            db,
+            tenant_id=authenticated.tenant.id,
+            actor_type=authenticated.actor_type,
+            actor_id=authenticated.actor_id,
+            action="password.reset_denied",
+            result="denied",
+            request_id=getattr(request.state, "request_id", "req_unknown"),
+            ip=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+            metadata={"issuance_path": issuance_path, "code": code},
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        log_audit_failure(getattr(request.state, "request_id", "req_unknown"))
+
+
 @app.middleware("http")
 async def add_request_id(request: Request, call_next):
     request_id = resolve_request_id(request.headers.get(REQUEST_ID_HEADER))
@@ -120,6 +165,8 @@ async def add_request_id(request: Request, call_next):
     if request.url.path.startswith(
         (
             "/v1/auth/",
+            "/v1/password-reset",
+            "/v1/members",
             "/v1/audit-events",
             "/v1/invitations",
             "/v1/collections",
@@ -133,7 +180,9 @@ async def add_request_id(request: Request, call_next):
         )
     ):
         response.headers["Cache-Control"] = "no-store"
-    if request.url.path.startswith("/v1/invitations"):
+    if request.url.path.startswith(
+        ("/v1/invitations", "/v1/password-reset", "/v1/members")
+    ):
         response.headers["Referrer-Policy"] = "no-referrer"
     logger.info(
         "%s %s %s request_id=%s",
@@ -268,6 +317,11 @@ def _record_content_denial(request: Request, code: str) -> None:
 
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    issuance_path = _password_reset_issuance_path(request)
+    if issuance_path is not None:
+        _record_password_reset_denial(
+            request, code=exc.code, issuance_path=issuance_path
+        )
     if _is_content_denial(request, exc.status_code):
         _record_content_denial(request, exc.code)
     return JSONResponse(
@@ -283,6 +337,11 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 async def validation_error_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
+    issuance_path = _password_reset_issuance_path(request)
+    if issuance_path is not None:
+        _record_password_reset_denial(
+            request, code="validation_error", issuance_path=issuance_path
+        )
     if _is_content_denial(request, 422):
         _record_content_denial(request, "validation_error")
     details = [

@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     login_rate_limit_window_seconds: int = 900
     invitation_rate_limit_attempts: int = 10
     invitation_rate_limit_window_seconds: int = 900
+    password_console_rate_limit_attempts: int = 10
+    password_console_rate_limit_window_seconds: int = 900
+    password_reset_confirmation_rate_limit_attempts: int = 10
+    password_reset_confirmation_rate_limit_window_seconds: int = 900
     upload_rate_limit_attempts: int = 30
     upload_rate_limit_window_seconds: int = 900
     api_key_rate_limit_attempts: int = Field(default=120, ge=1, le=10_000)

@@ -88,23 +88,28 @@ class DatabaseRateLimiter:
         self.window_seconds = window_seconds
 
     def consume(self, keys: list[str]) -> int | None:
-        now = datetime.now(UTC)
         with self.session_factory() as db:
-            self._ensure_buckets(db, keys, now)
-            buckets = self._lock_buckets(db, keys)
-            retry_after = self._retry_after(buckets, now)
+            retry_after = self.consume_in_transaction(db, keys)
             if retry_after is not None:
                 db.rollback()
                 return retry_after
-            for bucket in buckets:
-                if now - bucket.window_started >= timedelta(
-                    seconds=self.window_seconds
-                ):
-                    bucket.window_started = now
-                    bucket.attempts = 0
-                bucket.attempts += 1
-                bucket.updated_at = now
             db.commit()
+        return None
+
+    def consume_in_transaction(self, db: Session, keys: list[str]) -> int | None:
+        """Charge quota in the caller's transaction without opening a connection."""
+        now = datetime.now(UTC)
+        self._ensure_buckets(db, keys, now)
+        buckets = self._lock_buckets(db, keys)
+        retry_after = self._retry_after(buckets, now)
+        if retry_after is not None:
+            return retry_after
+        for bucket in buckets:
+            if now - bucket.window_started >= timedelta(seconds=self.window_seconds):
+                bucket.window_started = now
+                bucket.attempts = 0
+            bucket.attempts += 1
+            bucket.updated_at = now
         return None
 
     def _ensure_buckets(self, db: Session, keys: list[str], now: datetime) -> None:

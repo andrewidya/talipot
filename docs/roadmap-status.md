@@ -28,9 +28,24 @@ Use one row per item. If nothing is displaced, record `None` under impact.
 
 | Item | Why now / smallest useful scope | Owner | Status | Milestone impact | Tracking / evidence |
 |---|---|---|---|---|---|
+| [Password recovery and change](#password-recovery-and-change) | Restore access without waiting for email delivery; require existing invitees to prove account ownership. | Unassigned | Implemented locally; pending integration and release verification. | None | [OpenSpec change](../openspec/changes/password-recovery-and-change/) |
 
 When the item ships or is deferred, record the decision and update any affected
 milestone above.
+
+### Password Recovery and Change
+
+- **Scope:** Signed-in password changes in Account → Security, one-time reset
+  links manually issued by eligible workspace managers, and an infrastructure-only
+  recovery CLI. Changes and confirmed resets revoke all account sessions.
+  Returning invitees use their current password and keep their existing profile.
+- **Rollout:** Apply the password recovery migration and deploy the API and
+  console together. Direct clients must adopt the
+  [explicit invitation acceptance flow](api-conventions.md#18-invitation-acceptance-transition).
+- **Local evidence:** 378 backend tests passed (1 skipped); 88 frontend tests and
+  2 Playwright tests passed. Disposable PostgreSQL migration checks passed, and
+  Chromium exercised reset issuance, confirmation, and invitation acceptance
+  against the real API. Integration and the applicable release gates remain open.
 
 ## Next Actions
 

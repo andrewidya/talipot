@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
@@ -11,10 +12,14 @@ from talipot.core.rbac import (
     can_manage_target,
     require_role,
 )
+from talipot.models.member_removal import MemberRemoval
 from talipot.models.membership import Membership
-from talipot.models.tenant import Tenant
-from talipot.services.auth import revoke_user_sessions
+from talipot.services.auth import (
+    authorize_workspace_access_change,
+    revoke_user_sessions,
+)
 from talipot.services.invitations import _validate_labels
+from talipot.services.password_recovery import invalidate_ineligible_console_resets
 
 
 def list_members(
@@ -61,9 +66,11 @@ def update_member(
     user_id: UUID,
     role: str | None,
     acl_roles: list[str] | None,
+    session_id: UUID | None = None,
 ) -> Membership:
-    require_role(principal, "owner", "admin")
-    db.execute(select(Tenant).where(Tenant.id == principal.tenant_id).with_for_update())
+    actor_role = authorize_workspace_access_change(
+        db, principal=principal, target_user_id=user_id, session_id=session_id
+    )
     membership = db.scalar(
         select(Membership)
         .options(joinedload(Membership.user))
@@ -71,14 +78,15 @@ def update_member(
             Membership.tenant_id == principal.tenant_id,
             Membership.user_id == user_id,
         )
+        .execution_options(populate_existing=True)
     )
     if membership is None:
         raise AppError("not_found", "Member not found.", 404)
-    if not can_manage_target(principal.role, membership.role):
+    if not can_manage_target(actor_role, membership.role):
         raise AppError("forbidden", "You cannot manage that member.", 403)
 
     next_role = role or membership.role
-    if role is not None and not can_grant_role(principal.role, next_role):
+    if role is not None and not can_grant_role(actor_role, next_role):
         raise AppError("forbidden", "You cannot grant that role.", 403)
     next_labels = (
         _validate_labels(db, principal.tenant_id, acl_roles)
@@ -102,23 +110,33 @@ def update_member(
 
     membership.role = next_role
     membership.acl_roles = next_labels
-    revoke_user_sessions(db, tenant_id=principal.tenant_id, user_id=user_id)
     db.flush()
+    revoke_user_sessions(db, tenant_id=principal.tenant_id, user_id=user_id)
+    invalidate_ineligible_console_resets(db, tenant_id=principal.tenant_id)
     return membership
 
 
-def remove_member(db: Session, *, principal: Principal, user_id: UUID) -> None:
-    require_role(principal, "owner", "admin")
-    db.execute(select(Tenant).where(Tenant.id == principal.tenant_id).with_for_update())
+def remove_member(
+    db: Session,
+    *,
+    principal: Principal,
+    user_id: UUID,
+    session_id: UUID | None = None,
+) -> None:
+    actor_role = authorize_workspace_access_change(
+        db, principal=principal, target_user_id=user_id, session_id=session_id
+    )
     membership = db.scalar(
-        select(Membership).where(
+        select(Membership)
+        .where(
             Membership.tenant_id == principal.tenant_id,
             Membership.user_id == user_id,
         )
+        .execution_options(populate_existing=True)
     )
     if membership is None:
         raise AppError("not_found", "Member not found.", 404)
-    if not can_manage_target(principal.role, membership.role):
+    if not can_manage_target(actor_role, membership.role):
         raise AppError("forbidden", "You cannot manage that member.", 403)
     if membership.role == "owner":
         owner_count = db.scalar(
@@ -131,6 +149,24 @@ def remove_member(db: Session, *, principal: Principal, user_id: UUID) -> None:
         )
         if owner_count == 1:
             raise AppError("conflict", "The workspace must keep one owner.", 409)
+    removal = db.scalar(
+        select(MemberRemoval).where(
+            MemberRemoval.tenant_id == principal.tenant_id,
+            MemberRemoval.user_id == user_id,
+        )
+    )
+    if removal is None:
+        db.add(
+            MemberRemoval(
+                tenant_id=principal.tenant_id,
+                user_id=user_id,
+                role=membership.role,
+            )
+        )
+    else:
+        removal.role = membership.role
+        removal.removed_at = datetime.now(UTC)
     db.delete(membership)
-    revoke_user_sessions(db, tenant_id=principal.tenant_id, user_id=user_id)
     db.flush()
+    revoke_user_sessions(db, tenant_id=principal.tenant_id, user_id=user_id)
+    invalidate_ineligible_console_resets(db, tenant_id=principal.tenant_id)
