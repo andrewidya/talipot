@@ -7,9 +7,9 @@ It provides document ingestion, indexing, scoped retrieval, citations, access
 control, and observability. Answer generation and chat orchestration are outside
 the product boundary.
 
-> Status: Pre-MVP release candidate. Phases 1 through 7, the worker runtime, and
-> hard-delete document support are implemented. Release readiness is still blocked
-> until Gitleaks and Trivy are run in an environment where those tools are available.
+> Status: MVP implementation complete; production release approval is pending.
+> The [release runbook](docs/release/phase-7-verification.md) tracks the
+> outstanding Gitleaks and Trivy verification evidence.
 
 ## Current Status
 
@@ -73,17 +73,18 @@ Current release status:
 - Local backend, frontend, migration, performance, E2E, and dependency checks have
   recorded evidence in `docs/release/phase-7-verification.md`.
 - The approved Pillow exception is valid through 2027-03-29.
-- Gitleaks and Trivy remain unavailable locally and are release gaps; CI is
-  configured to run them.
+- CI is configured to run Gitleaks and Trivy. Passing results for the release
+  candidate are still outstanding in the release runbook.
 
-See [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) for the implementation sequence.
-Phase 5 is archived at
-`openspec/changes/archive/2026-12-24-phase-5-api-keys-mcp/`, and Phase 6 is archived at
-`openspec/changes/archive/2026-12-25-phase-6-admin-console/`.
-The worker runtime is archived at
-[`openspec/changes/archive/2026-12-28-worker-runtime/`](openspec/changes/archive/2026-12-28-worker-runtime/).
-Document deletion is archived at
-[`openspec/changes/archive/2026-12-29-delete-document/`](openspec/changes/archive/2026-12-29-delete-document/).
+## Roadmap
+
+Production readiness comes first, followed by retrieval quality, content
+operations, enterprise access, and ecosystem growth. This is the default
+sequence; urgent work can ship earlier, including work outside the roadmap.
+
+- [MVP roadmap](docs/mvp-roadmap.md) — implementation baseline and phase history
+- [Post-MVP roadmap](docs/post-mvp-roadmap.md) — planned milestones and exit criteria
+- [Roadmap status](docs/roadmap-status.md) — owners, risks, urgent work, and delivery evidence
 
 ## Product Scope
 
@@ -332,7 +333,6 @@ See [`docs/security.md`](docs/security.md).
 
 - [`docs/product.md`](docs/product.md) — product definition and MVP scope
 - [`docs/architecture.md`](docs/architecture.md) — system architecture
-- [`docs/mvp-roadmap.md`](docs/mvp-roadmap.md) — implementation roadmap
 - [`docs/api-conventions.md`](docs/api-conventions.md) — API conventions
 - [`docs/testing-strategy.md`](docs/testing-strategy.md) — testing strategy
 - [`docs/release/phase-7-verification.md`](docs/release/phase-7-verification.md) —
